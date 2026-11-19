@@ -1,0 +1,276 @@
+# Payroll API Design (.NET 10 Minimal API)
+
+## 1. Product scope
+
+- Country: Colombia.
+- Web API built with ASP.NET Core Minimal APIs on .NET 10.
+- Start with one company; support multiple companies through company-scoped data and authorization.
+- Pay frequencies: weekly, biweekly, and monthly.
+- Currency: COP as the initial payroll currency; USD conversion is for reporting.
+- Vacation entitlement and accrual must follow Colombian rules applicable to the relevant date. Keep rules configurable and effective-dated.
+- Retain payroll and related information for five years, subject to confirmation against applicable Colombian retention and privacy requirements.
+- Use .NET Aspire to orchestrate the API, React/Vite frontend, and selected infrastructure resources during local development, with shared telemetry and health checks.
+
+.NET 10 is an LTS release. ASP.NET Core recommends Minimal APIs for new HTTP API projects; endpoint groups can organize route modules and apply shared authorization and metadata. [Microsoft: Minimal API overview](https://learn.microsoft.com/en-us/aspnet/core/fundamentals/minimal-apis/overview?view=aspnetcore-10.0) · [.NET release and support policy](https://learn.microsoft.com/en-us/dotnet/core/releases-and-support)
+
+## 2. Suggested solution structure
+
+```text
+src/
+  Payroll.AppHost/         # .NET Aspire AppHost; orchestrates API, web, and infrastructure
+  Payroll.ServiceDefaults/ # shared Aspire health, telemetry, and service-discovery defaults
+  Payroll.Api/             # Program.cs, endpoint groups, auth, Swagger, HTTP filters
+  Payroll.Application/     # service interfaces, DTOs, validators, use cases
+  Payroll.Domain/          # entities, value objects, enums, domain rules
+  Payroll.Infrastructure/  # EF Core, database, repositories, integrations
+```
+
+Use dependency inversion: API endpoints depend on application interfaces; application services depend on repository and integration interfaces; infrastructure implements those interfaces. Register these dependencies through ASP.NET Core Dependency Injection. Keep HTTP concerns out of domain entities. Use request/response DTOs instead of binding or returning database entities directly.
+
+For larger modules, define endpoint groups such as `CompanyEndpoints`, `EmployeeEndpoints`, and `PayrollRunEndpoints`, each exposing a `Map…Endpoints(IEndpointRouteBuilder)` method. Register application services through dependency injection.
+
+### Aspire orchestration
+
+Use a C# Aspire AppHost (`Payroll.AppHost`) to run the Minimal API, React/Vite web app, and configured infrastructure resources as one local application. Add the Aspire JavaScript hosting integration for Vite, connect the web resource to the API, and express startup dependencies and API health checks in the AppHost. Keep the AppHost limited to orchestration; payroll rules and service registrations belong in their application projects.
+
+Reference `Payroll.ServiceDefaults` from the API. Call `AddServiceDefaults()` during API host setup and `MapDefaultEndpoints()` when mapping endpoints. These defaults provide OpenTelemetry, health checks, service discovery, and resilient `HttpClient` configuration. Keep the shared project limited to service-default behavior; do not put payroll models or business logic there. Restrict health endpoints and dashboards outside development.
+
+The browser must still be able to reach the API: configure a Vite development proxy or an explicit API origin/CORS policy, and define production routing separately. An AppHost resource reference alone does not configure the browser's network path. Keep ports and credentials out of source-controlled frontend configuration. Aspire supports C# AppHosts and Vite/React resources; `aspire run` starts the AppHost, resources, and dashboard. [Aspire AppHost overview](https://learn.microsoft.com/en-us/dotnet/aspire/fundamentals/app-host-overview) · [JavaScript/Vite integration](https://learn.microsoft.com/en-us/dotnet/aspire/get-started/build-aspire-apps-with-nodejs) · [Service Defaults](https://learn.microsoft.com/en-us/dotnet/aspire/fundamentals/service-defaults) · [Aspire CLI](https://learn.microsoft.com/en-us/dotnet/aspire/cli/overview)
+
+## 3. Core data models
+
+Properties below are a starting schema, not final legal or accounting rules. Use `Guid` identifiers, UTC timestamps, `decimal` for money/rates, and effective dates for rule changes. Add concurrency tokens (for example, a row version) to records that can be edited concurrently.
+
+### Company and access
+
+| Model | Main properties |
+|---|---|
+| `Company` | `Id`, `LegalName`, `TaxId`, `CountryCode`, `BaseCurrency`, `TimeZone`, `IsActive`, `CreatedAtUtc` |
+| `UserAccount` | `Id`, `Email`, `DisplayName`, `IsActive` (identity provider owns credentials) |
+| `CompanyMembership` | `Id`, `CompanyId`, `UserId`, `Role`, `IsActive` |
+| `Team` | `Id`, `CompanyId`, `Name`, `IsActive` |
+| `Representative` | `Id`, `CompanyId`, `TeamId?`, `Name`, `Code?`, `IsActive` |
+
+Roles can include Administrator, HumanResources, Payroll, Approver, and Employee. A user may have memberships in multiple companies. Resolve company access from the authenticated principal and membership; never trust a submitted `CompanyId` alone.
+
+### Authentication and authorization
+
+Use JWT Bearer authentication for API access tokens. Authenticate users with ASP.NET Core Identity or a trusted identity provider; do not implement password storage or cryptography from scratch. Include the user identifier and required claims in the access token. Company membership and role authorization must still be checked for every company-scoped request.
+
+Suggested authentication services:
+
+| Interface / implementation | Main methods |
+|---|---|
+| `IAuthService / AuthService` | `LoginAsync`, `RefreshAsync`, `RevokeRefreshTokenAsync`, `GetCurrentUserAsync` |
+| `IAccessTokenService / JwtAccessTokenService` | `CreateAccessToken`, `ValidateToken` (or delegate validation to JwtBearer middleware) |
+| `IRefreshTokenStore / RefreshTokenStore` | `SaveAsync`, `GetActiveAsync`, `RevokeAsync`, `RevokeAllForUserAsync` |
+
+Use short-lived access tokens and rotating refresh tokens. Store only a hash of refresh tokens, support revocation, and keep signing keys in a managed secret store with rotation. Validate issuer, audience, signature, and expiration. Never log passwords, tokens, payment details, or sensitive employee data.
+
+### Employees and pay configuration
+
+| Model | Main properties |
+|---|---|
+| `Employee` | `Id`, `CompanyId`, `EmployeeNumber`, `FirstName`, `LastName`, `Email?`, `JobTitle`, `Department?`, `TeamId?`, `RepresentativeId?`, `HireDate`, `EndDate?`, `EmploymentStatus`, `PayType`, `BaseSalary`, `Currency`, `PaymentDetailsReference?` |
+| `PaySchedule` | `Id`, `CompanyId`, `Name`, `Frequency` (Weekly/Biweekly/Monthly), `PayDayRule`, `IsActive` |
+| `EmployeePaySchedule` | `Id`, `CompanyId`, `EmployeeId`, `PayScheduleId`, `EffectiveFrom`, `EffectiveTo?` |
+
+Store bank or payment account data through a secured provider/token reference where possible. Avoid exposing it in general employee DTOs.
+
+### Payroll periods and calculations
+
+| Model | Main properties |
+|---|---|
+| `PayrollPeriod` | `Id`, `CompanyId`, `PayScheduleId`, `StartDate`, `EndDate`, `PayDate`, `Status` |
+| `PayrollRun` | `Id`, `CompanyId`, `PayrollPeriodId`, `RunNumber`, `Status`, `CreatedBy`, `CreatedAtUtc`, `CalculatedAtUtc?`, `ApprovedAtUtc?`, `ClosedAtUtc?` |
+| `PayrollItemDefinition` | `Id`, `CompanyId`, `Code`, `Name`, `Category`, `CalculationMethod`, `Payer` (Employee/Employer/Both), `IsTaxable?`, `EffectiveFrom`, `EffectiveTo?`, `IsActive` |
+| `PayrollLine` | `Id`, `CompanyId`, `PayrollRunId`, `EmployeeId`, `ItemDefinitionId`, `Quantity?`, `Rate?`, `CalculationBasis?`, `Amount`, `Currency`, `CalculationDetailsJson?` |
+| `PayrollAdjustment` | `Id`, `CompanyId`, `EmployeeId`, `PayrollPeriodId`, `ItemDefinitionId`, `Amount`, `Reason`, `CreatedBy`, `CreatedAtUtc` |
+
+The run should calculate and retain gross pay, employee deductions, employer contributions, statutory benefits, and net pay through its payroll lines. Save a calculation snapshot so later rule updates do not change a closed run.
+
+### Rules, vacation, currency, and reporting
+
+| Model | Main properties |
+|---|---|
+| `PayrollRule` | `Id`, `CompanyId`, `CountryCode`, `RuleType`, `ParametersJson`, `EffectiveFrom`, `EffectiveTo?`, `SourceReference?`, `Version` |
+| `VacationBalance` | `Id`, `CompanyId`, `EmployeeId`, `AsOfDate`, `AccruedDays`, `UsedDays`, `AvailableDays` |
+| `VacationTransaction` | `Id`, `CompanyId`, `EmployeeId`, `Type` (Accrual/Use/Adjustment), `Days`, `Date`, `PayrollRunId?`, `Reason?` |
+| `ExchangeRate` | `Id`, `CompanyId`, `FromCurrency`, `ToCurrency`, `Rate`, `RateDate`, `Source` |
+| `PayStub` | `Id`, `CompanyId`, `PayrollRunId`, `EmployeeId`, `DocumentReference`, `GeneratedAtUtc` |
+| `Approval` | `Id`, `CompanyId`, `PayrollRunId`, `ApproverUserId`, `Decision`, `Comment?`, `DecidedAtUtc` |
+| `AuditEvent` | `Id`, `CompanyId`, `ActorUserId`, `Action`, `EntityType`, `EntityId`, `OccurredAtUtc`, `MetadataJson?` |
+
+Treat audit events and closed payroll results as append-only. Correct finalized payroll through a reversal or adjustment workflow, not by silently editing history. Generate report totals from saved payroll data and store the exchange-rate snapshot used for COP/USD reports.
+
+## 4. Application services and CRUD methods
+
+Each service should have an interface in the Application project. Use asynchronous methods and pass a `CancellationToken`. Prefer `GetByIdAsync`, `ListAsync` with pagination/filtering, `CreateAsync`, `UpdateAsync`, and `DeactivateAsync` for maintainable reference data. Use soft deactivation for employees and configuration; avoid hard deletes where payroll history depends on the record.
+
+| Service interface / implementation | Main methods |
+|---|---|
+| `ICompanyService / CompanyService` | `GetByIdAsync`, `ListAsync`, `CreateAsync`, `UpdateAsync`, `DeactivateAsync` |
+| `ICompanyMembershipService / CompanyMembershipService` | `ListAsync`, `AddUserAsync`, `UpdateRoleAsync`, `RemoveUserAsync` |
+| `IEmployeeService / EmployeeService` | `GetByIdAsync`, `ListAsync`, `CreateAsync`, `UpdateAsync`, `DeactivateAsync`, `AssignPayScheduleAsync` |
+| `ITeamService / TeamService` | `GetByIdAsync`, `ListAsync`, `CreateAsync`, `UpdateAsync`, `DeactivateAsync` |
+| `IRepresentativeService / RepresentativeService` | `GetByIdAsync`, `ListAsync`, `CreateAsync`, `UpdateAsync`, `DeactivateAsync` |
+| `IPayScheduleService / PayScheduleService` | `GetByIdAsync`, `ListAsync`, `CreateAsync`, `UpdateAsync`, `DeactivateAsync` |
+| `IPayrollPeriodService / PayrollPeriodService` | `GetByIdAsync`, `ListAsync`, `CreateAsync`, `UpdateAsync`, `CancelAsync` |
+| `IPayrollItemDefinitionService / PayrollItemDefinitionService` | `GetByIdAsync`, `ListAsync`, `CreateAsync`, `UpdateAsync`, `DeactivateAsync` |
+| `IPayrollRuleService / PayrollRuleService` | `GetByIdAsync`, `ListAsync`, `CreateVersionAsync`, `UpdateDraftAsync`, `DeactivateAsync` |
+| `IPayrollAdjustmentService / PayrollAdjustmentService` | `GetByIdAsync`, `ListAsync`, `CreateAsync`, `UpdateAsync`, `CancelAsync` (before run is finalized) |
+| `IPayrollRunService / PayrollRunService` | `GetByIdAsync`, `ListAsync`, `CreateAsync`, `CalculateAsync`, `SubmitForApprovalAsync`, `ReopenAsync` (authorized only), `CloseAsync`, `CancelAsync` |
+| `IApprovalService / ApprovalService` | `ListByRunAsync`, `ApproveAsync`, `RejectAsync` |
+| `IVacationService / VacationService` | `GetBalanceAsync`, `ListTransactionsAsync`, `CreateAdjustmentAsync`, `RecordUsageAsync`, `AccrueAsync` |
+| `IExchangeRateService / ExchangeRateService` | `GetByIdAsync`, `ListAsync`, `CreateAsync`, `UpdateAsync`, `DeleteAsync` (only if unused) |
+| `IPayStubService / PayStubService` | `GetByIdAsync`, `ListByEmployeeAsync`, `GenerateAsync`, `GetDownloadAsync` |
+| `IPayrollReportService / PayrollReportService` | `GetCostSummaryAsync`, `GetTotalsByRepresentativeAsync`, `ExportAsync` |
+| `IAuditQueryService / AuditQueryService` | `ListAsync`, `GetByIdAsync` (read-only; events written by an audit component) |
+
+CRUD on a payroll run is not ordinary CRUD: calculations, approvals, closing, and cancellation are explicit commands with state-transition checks. Payroll line items are created by calculation; do not expose general-purpose edit/delete endpoints for finalized lines.
+
+## 5. REST endpoints
+
+All business routes are company-scoped:
+
+```text
+/api/v1/companies/{companyId}/...
+```
+
+Require authentication and verify company membership and role on every request. Apply pagination to collection endpoints. Use `ProblemDetails` for errors, `201 Created` for creation, `204 No Content` for successful deletion/deactivation, and `409 Conflict` for invalid state transitions or duplicate periods.
+
+| Resource / action | HTTP endpoint |
+|---|---|
+| Authentication | `POST /api/v1/auth/login` · `POST /api/v1/auth/refresh` · `POST /api/v1/auth/logout` · `GET /api/v1/auth/me` |
+| Company | `GET /api/v1/companies` · `POST /api/v1/companies` |
+| Company details | `GET /api/v1/companies/{companyId}` · `PUT /api/v1/companies/{companyId}` |
+| Company memberships | `GET /api/v1/companies/{companyId}/memberships` · `POST /api/v1/companies/{companyId}/memberships` · `PUT /api/v1/companies/{companyId}/memberships/{userId}` · `DELETE /api/v1/companies/{companyId}/memberships/{userId}` |
+| Employees | `GET /api/v1/companies/{companyId}/employees` · `POST /api/v1/companies/{companyId}/employees` · `GET /api/v1/companies/{companyId}/employees/{employeeId}` · `PUT /api/v1/companies/{companyId}/employees/{employeeId}` · `DELETE /api/v1/companies/{companyId}/employees/{employeeId}` |
+| Teams | `GET /api/v1/companies/{companyId}/teams` · `POST /api/v1/companies/{companyId}/teams` · `GET /api/v1/companies/{companyId}/teams/{teamId}` · `PUT /api/v1/companies/{companyId}/teams/{teamId}` · `DELETE /api/v1/companies/{companyId}/teams/{teamId}` |
+| Representatives | `GET /api/v1/companies/{companyId}/representatives` · `POST /api/v1/companies/{companyId}/representatives` · `GET /api/v1/companies/{companyId}/representatives/{representativeId}` · `PUT /api/v1/companies/{companyId}/representatives/{representativeId}` · `DELETE /api/v1/companies/{companyId}/representatives/{representativeId}` |
+| Pay schedules | `GET /api/v1/companies/{companyId}/pay-schedules` · `POST /api/v1/companies/{companyId}/pay-schedules` · `GET /api/v1/companies/{companyId}/pay-schedules/{scheduleId}` · `PUT /api/v1/companies/{companyId}/pay-schedules/{scheduleId}` · `DELETE /api/v1/companies/{companyId}/pay-schedules/{scheduleId}` |
+| Payroll periods | `GET /api/v1/companies/{companyId}/pay-periods` · `POST /api/v1/companies/{companyId}/pay-periods` · `GET /api/v1/companies/{companyId}/pay-periods/{periodId}` · `PUT /api/v1/companies/{companyId}/pay-periods/{periodId}` · `DELETE /api/v1/companies/{companyId}/pay-periods/{periodId}` |
+| Payroll item definitions | `GET /api/v1/companies/{companyId}/pay-items` · `POST /api/v1/companies/{companyId}/pay-items` · `GET /api/v1/companies/{companyId}/pay-items/{itemId}` · `PUT /api/v1/companies/{companyId}/pay-items/{itemId}` · `DELETE /api/v1/companies/{companyId}/pay-items/{itemId}` |
+| Payroll rules | `GET /api/v1/companies/{companyId}/payroll-rules` · `POST /api/v1/companies/{companyId}/payroll-rules` · `GET /api/v1/companies/{companyId}/payroll-rules/{ruleId}` · `PUT /api/v1/companies/{companyId}/payroll-rules/{ruleId}` · `DELETE /api/v1/companies/{companyId}/payroll-rules/{ruleId}` |
+| Payroll adjustments | `GET /api/v1/companies/{companyId}/adjustments?periodId={id}` · `POST /api/v1/companies/{companyId}/adjustments` · `GET /api/v1/companies/{companyId}/adjustments/{adjustmentId}` · `PUT /api/v1/companies/{companyId}/adjustments/{adjustmentId}` · `DELETE /api/v1/companies/{companyId}/adjustments/{adjustmentId}` |
+| Payroll runs | `GET /api/v1/companies/{companyId}/payroll-runs` · `POST /api/v1/companies/{companyId}/payroll-runs` · `GET /api/v1/companies/{companyId}/payroll-runs/{runId}` |
+| Run commands | `POST /api/v1/companies/{companyId}/payroll-runs/{runId}/calculate` · `POST .../{runId}/submit` · `POST .../{runId}/approve` · `POST .../{runId}/reject` · `POST .../{runId}/close` · `POST .../{runId}/cancel` |
+| Run details | `GET /api/v1/companies/{companyId}/payroll-runs/{runId}/lines` · `GET /api/v1/companies/{companyId}/payroll-runs/{runId}/approvals` |
+| Employee vacation | `GET /api/v1/companies/{companyId}/employees/{employeeId}/vacation` · `GET .../{employeeId}/vacation/transactions` · `POST .../{employeeId}/vacation/usage` · `POST .../{employeeId}/vacation/adjustments` |
+| Exchange rates | `GET /api/v1/companies/{companyId}/exchange-rates` · `POST /api/v1/companies/{companyId}/exchange-rates` · `GET /api/v1/companies/{companyId}/exchange-rates/{rateId}` · `PUT /api/v1/companies/{companyId}/exchange-rates/{rateId}` · `DELETE /api/v1/companies/{companyId}/exchange-rates/{rateId}` |
+| Pay stubs | `GET /api/v1/companies/{companyId}/employees/{employeeId}/pay-stubs` · `GET /api/v1/companies/{companyId}/pay-stubs/{payStubId}` · `GET /api/v1/companies/{companyId}/pay-stubs/{payStubId}/download` |
+| Reports | `GET /api/v1/companies/{companyId}/reports/payroll-costs?periodId={id}` · `GET /api/v1/companies/{companyId}/reports/by-representative?periodId={id}&currency=COP` · `GET /api/v1/companies/{companyId}/reports/payroll-costs/export?periodId={id}&format=csv` |
+| Audit | `GET /api/v1/companies/{companyId}/audit-events?from={date}&to={date}&entityType={type}` |
+
+For readability, the abbreviated `POST .../{runId}/...` and vacation routes above inherit the full prefix `/api/v1/companies/{companyId}/payroll-runs` or `/api/v1/companies/{companyId}/employees`, respectively.
+
+### Endpoint behavior
+
+- `DELETE` on employees, companies, pay items, and schedules should normally deactivate the record rather than erase payroll history.
+- Do not allow deletion of payroll periods or rules already used in a run; return `409 Conflict`.
+- `calculate` is repeatable only while the run is in a draft state. Each recalculation should replace the draft snapshot and record the actor/time.
+- `approve`, `reject`, `close`, and `cancel` require role checks, state checks, and audit events.
+- A closed run is immutable. Corrections use a new adjustment or reversal run.
+- Pay stub downloads should use short-lived authorized access and avoid public permanent URLs.
+
+## 6. SOLID implementation notes
+
+- **Single Responsibility:** endpoint modules handle HTTP mapping; validators validate input; application services coordinate one use case/domain area; repositories handle persistence.
+- **Open/Closed:** add a new payroll calculation strategy through an interface such as `IPayrollCalculationRule` rather than growing a large conditional service.
+- **Liskov Substitution:** implementations of repository/calculation interfaces honor the same contracts and error behavior.
+- **Interface Segregation:** keep interfaces focused (for example, `IPayStubGenerator` separate from `IPayStubQueryService`).
+- **Dependency Inversion:** application/domain layers define abstractions; infrastructure supplies database, document storage, FX, and payment-provider implementations.
+- Validate request DTOs at the boundary and enforce business invariants again in application/domain logic.
+- Use a transaction around payroll calculation and state changes; use idempotency keys for payment/export integrations.
+- Enforce company scoping in the persistence layer as well as authorization checks to reduce cross-company data exposure.
+- Use structured logs, health checks, OpenAPI metadata, and centralized exception handling.
+
+## 7. Dependency Injection, Swagger, and logging
+
+### Dependency Injection
+
+Register application services and infrastructure adapters in their respective composition modules (for example, `ApplicationServiceCollectionExtensions` and `InfrastructureServiceCollectionExtensions`). Use scoped lifetime for request-oriented services, repositories, and EF Core `DbContext`; use singleton only for stateless, thread-safe components and immutable configuration. Avoid injecting concrete infrastructure classes into endpoints or application services.
+
+Typical registrations:
+
+- `IEmployeeService` → `EmployeeService` (scoped)
+- `IPayrollRunService` → `PayrollRunService` (scoped)
+- `IEmployeeRepository` → `EmployeeRepository` (scoped)
+- `IPayrollCalculator` → calculation strategies/dispatcher (scoped or transient, according to dependencies)
+- `IAuthService` → `AuthService` (scoped)
+- `IRefreshTokenStore` → persistence-backed implementation (scoped)
+- `DbContext` → scoped through `AddDbContext`
+
+Use Entity Framework Core 10 with .NET 10 and the matching database-provider package. EF Core 10 is an LTS release aligned with .NET 10. `AddDbContext` registers the context as scoped by default, which fits the usual request/unit-of-work lifecycle in a web API. The database provider remains a project decision. [EF Core 10 release information](https://learn.microsoft.com/en-us/ef/core/what-is-new/ef-core-10.0/whatsnew) · [DbContext lifetime and configuration](https://learn.microsoft.com/en-us/ef/core/dbcontext-configuration/)
+
+Keep registration centralized and validate the service provider at startup in development so missing or invalid dependencies are found early.
+
+### Entity Framework Core
+
+Keep the EF Core implementation in `Payroll.Infrastructure`. Define a `PayrollDbContext` with `DbSet<T>` properties for the persistent models, and configure table names, required fields, relationships, indexes, precision, and delete behavior with `IEntityTypeConfiguration<T>` classes. Use explicit decimal precision for money and rates; enforce uniqueness such as employee number per company and pay-period boundaries per schedule. Use restrictive deletes for payroll history and soft deactivation for reference data.
+
+Apply company isolation consistently in queries and writes. EF Core global query filters can provide a safety layer for `CompanyId`, but authorization and explicit company checks are still required; do not rely on filters alone. Add database constraints for important invariants and concurrency tokens for editable data. Run database calls asynchronously and pass cancellation tokens. Avoid parallel operations on one `DbContext` instance.
+
+Use EF Core migrations to version schema changes. Generate and review migrations as part of development/release workflows; do not have every production application instance independently apply migrations at startup. Back up the database before production schema changes. Keep closed payroll runs, their calculation snapshots, approvals, and audit history immutable at the application level.
+
+Use repository interfaces for meaningful domain queries (for example, `IPayrollRunRepository.GetForCalculationAsync`) rather than adding a generic repository that simply duplicates every `DbSet` operation. Application services should coordinate business actions and transactions; persistence details remain in Infrastructure.
+
+### Swagger / OpenAPI
+
+Register OpenAPI/Swagger generation and UI for the API. Add metadata for API title, version, operation summaries, request/response DTOs, validation errors, and authorization requirements. Configure an HTTP Bearer security definition using JWT, then apply the security requirement to protected operations. Mark login and refresh operations as anonymous. Restrict or disable the interactive Swagger UI in production unless access is protected.
+
+### Logging
+
+Use ASP.NET Core `ILogger<T>` with structured message templates. Log request correlation/trace ID, route, status code, duration, company ID, actor ID, and important payroll state transitions. Use centralized exception handling and structured error logs. Do not log credentials, access/refresh tokens, bank/payment details, national identifiers, or full pay-stub contents. Configure retention and access controls for application logs separately from the five-year business-record retention policy.
+
+## 8. Example application bootstrap
+
+The following is a composition sketch, not a complete compilable `Program.cs`; provider and database choices remain project decisions:
+
+```csharp
+var builder = WebApplication.CreateBuilder(args);
+
+builder.AddServiceDefaults();
+builder.Services.AddApplication();
+builder.Services.AddInfrastructure(builder.Configuration);
+// Infrastructure registers PayrollDbContext with AddDbContext and the selected provider.
+builder.Services.AddProblemDetails();
+builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
+    {
+        // Bind validated issuer, audience, and signing-key settings from secure configuration.
+    });
+builder.Services.AddAuthorization();
+builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddSwaggerGen(options =>
+{
+    // Define HTTP Bearer/JWT security and API metadata.
+});
+
+var app = builder.Build();
+app.UseExceptionHandler();
+app.UseAuthentication();
+app.UseAuthorization();
+app.UseSwagger();
+app.UseSwaggerUI();
+app.MapDefaultEndpoints();
+app.MapAuthEndpoints();
+app.MapCompanyEndpoints();
+app.MapEmployeeEndpoints();
+app.MapPayrollEndpoints();
+app.Run();
+```
+
+The Aspire AppHost is a separate project and registers the API project and React/Vite resource using the Aspire hosting integrations. From the `src` directory, start the full local application with `aspire run`; use `dotnet run --project src/Payroll.AppHost` from the repository root as an alternative. Install the .NET 10 SDK and Aspire CLI, and keep the AppHost SDK and hosting integration package versions aligned. The Aspire CLI documentation describes `aspire run` as the command that builds and starts the AppHost resources and launches the dashboard. [Aspire CLI overview](https://learn.microsoft.com/en-us/dotnet/aspire/cli/overview)
+
+## 9. First implementation sequence
+
+1. Company, membership, employee, team, and pay-schedule setup.
+2. Pay periods, payroll-item definitions, and draft payroll runs.
+3. Calculation and detail lines, with configurable rule versions.
+4. Approval workflow, closing, and immutable pay stubs.
+5. Vacation accrual/usage and Colombian rule configuration.
+6. Cost reports, representative breakdowns, and COP/USD conversion.
+7. Five-year retention and secure deletion/archival workflow.
+

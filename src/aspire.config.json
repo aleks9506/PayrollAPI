@@ -1,0 +1,5 @@
+{
+  "appHost": {
+    "path": "Payroll.AppHost/Payroll.AppHost.csproj"
+  }
+}
