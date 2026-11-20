@@ -9,7 +9,7 @@
   ```text
   src/
     Payroll.sln
-    Payroll.Api/
+    Payroll.ApiService/
     Payroll.Application/
     Payroll.Domain/
     Payroll.Infrastructure/
@@ -50,11 +50,11 @@
 
 ## Architecture
 
-- `Payroll.Api` is an ASP.NET Core Minimal API. Keep `Program.cs` focused on application-wide configuration, dependency registration, authentication/authorization, middleware, OpenAPI, and mapping endpoint modules.
+- `Payroll.ApiService` is an ASP.NET Core Minimal API. Keep `Program.cs` focused on application-wide configuration, dependency registration, authentication/authorization, middleware, OpenAPI, and mapping endpoint modules.
 - `Payroll.Application` contains service interfaces, DTOs, validators, and use cases. It coordinates domain operations without depending on ASP.NET Core HTTP types or EF Core.
 - `Payroll.Domain` contains business entities, value objects, enums, and invariants. Keep persistence and transport details out of this layer.
 - `Payroll.Infrastructure` contains EF Core `PayrollDbContext`, entity configurations, migrations, repository implementations, and external service adapters.
-- `Payroll.AppHost` is the Aspire orchestration entry point. It starts `Payroll.Api`, the React/Vite frontend, and any explicitly configured infrastructure resources, and expresses resource references and startup dependencies.
+- `Payroll.AppHost` is the Aspire orchestration entry point. It starts `Payroll.ApiService`, the React/Vite frontend, and any explicitly configured infrastructure resources, and expresses resource references and startup dependencies.
 - `Payroll.ServiceDefaults` contains only shared Aspire service-default extensions. The API calls `AddServiceDefaults()` during setup and `MapDefaultEndpoints()` for development health endpoints. Keep business models and application services out of this project.
 - `payroll-web` contains the React + TypeScript web application. Keep UI components, application hooks/use cases, API client code, and shared types organized in separate modules.
 - Aspire's dashboard provides the local resource view, logs, traces, and health status. Use service discovery/resource references rather than hard-coded local ports for service-to-service configuration.

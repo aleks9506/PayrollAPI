@@ -34,7 +34,7 @@ Formulas, rates, withholdings, benefits, and official formats must be validated 
       Payroll.sln
       Payroll.AppHost/
       Payroll.ServiceDefaults/
-      Payroll.Api/
+      Payroll.ApiService/
       Payroll.Application/
       Payroll.Domain/
       Payroll.Infrastructure/

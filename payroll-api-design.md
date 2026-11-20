@@ -11,7 +11,8 @@
 - Retain payroll and related information for five years, subject to confirmation against applicable Colombian retention and privacy requirements.
 - Use .NET Aspire to orchestrate the API, React/Vite frontend, and selected infrastructure resources during local development, with shared telemetry and health checks.
 
-.NET 10 is an LTS release. ASP.NET Core recommends Minimal APIs for new HTTP API projects; endpoint groups can organize route modules and apply shared authorization and metadata. [Microsoft: Minimal API overview](https://learn.microsoft.com/en-us/aspnet/core/fundamentals/minimal-apis/overview?view=aspnetcore-10.0) · [.NET release and support policy](https://learn.microsoft.com/en-us/dotnet/core/releases-and-support)
+.NET 10
+ is an LTS release. ASP.NET Core recommends Minimal APIs for new HTTP API projects; endpoint groups can organize route modules and apply shared authorization and metadata. [Microsoft: Minimal API overview](https://learn.microsoft.com/en-us/aspnet/core/fundamentals/minimal-apis/overview?view=aspnetcore-10.0) · [.NET release and support policy](https://learn.microsoft.com/en-us/dotnet/core/releases-and-support)
 
 ## 2. Suggested solution structure
 
@@ -19,7 +20,7 @@
 src/
   Payroll.AppHost/         # .NET Aspire AppHost; orchestrates API, web, and infrastructure
   Payroll.ServiceDefaults/ # shared Aspire health, telemetry, and service-discovery defaults
-  Payroll.Api/             # Program.cs, endpoint groups, auth, Swagger, HTTP filters
+  Payroll.ApiService/      # Program.cs, endpoint groups, auth, Swagger, HTTP filters
   Payroll.Application/     # service interfaces, DTOs, validators, use cases
   Payroll.Domain/          # entities, value objects, enums, domain rules
   Payroll.Infrastructure/  # EF Core, database, repositories, integrations
