@@ -1,0 +1,15 @@
+@using Microsoft.AspNetCore.Mvc.ViewFeatures
+@inject ITempDataDictionaryFactory TempDataFactory
+@{
+    var tempData = TempDataFactory.GetTempData(ViewContext.HttpContext);
+    var success = tempData["Success"] as string;
+    var failure = tempData["Failure"] as string;
+}
+@if (!string.IsNullOrEmpty(success))
+{
+    <div class="alert alert-success" role="status">@success</div>
+}
+@if (!string.IsNullOrEmpty(failure))
+{
+    <div class="alert alert-danger" role="alert">@failure</div>
+}

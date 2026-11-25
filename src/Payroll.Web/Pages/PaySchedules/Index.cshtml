@@ -1,0 +1,45 @@
+@page
+@model Payroll.Web.Pages.PaySchedules.IndexModel
+@{
+    ViewData["Title"] = "Pay schedules";
+}
+<h1 class="h3 mb-3">Pay schedules</h1>
+<table class="table table-sm table-striped">
+    <thead><tr><th>Name</th><th>Frequency</th><th>Pay day rule</th><th>Status</th><th></th></tr></thead>
+    <tbody>
+    @foreach (var s in Model.Result.Items)
+    {
+        <tr>
+            <td>@s.Name</td><td>@s.Frequency</td><td>@(s.PayDayRule ?? "—")</td><td>@(s.IsActive ? "Active" : "Inactive")</td>
+            <td class="text-end">
+                @if (Model.CanManage)
+                {
+                    <a class="btn btn-sm btn-outline-secondary" asp-page="Index" asp-route-edit="@s.Id">Edit</a>
+                    <form method="post" asp-page-handler="Delete" asp-route-id="@s.Id" class="d-inline">
+                        <button class="btn btn-sm btn-outline-danger" type="submit" data-confirm="Deactivate pay schedule @s.Name?">Deactivate</button>
+                    </form>
+                }
+            </td>
+        </tr>
+    }
+    </tbody>
+</table>
+<partial name="_Pager" model="new PagerModel(Model.Result.Page, Model.Result.PageSize, Model.Result.TotalCount)" />
+@if (Model.CanManage)
+{
+    <div class="card form-inline-card">
+        <div class="card-header">@(Model.Edit is null ? "New pay schedule" : "Edit pay schedule")</div>
+        <div class="card-body">
+            <form method="post" asp-page-handler="Save" asp-route-edit="@Model.Edit">
+                <div asp-validation-summary="All" class="text-danger"></div>
+                <div class="row g-3 mb-3">
+                    <div class="col-md-4"><label asp-for="Input.Name" class="form-label"></label><input asp-for="Input.Name" class="form-control" /></div>
+                    <div class="col-md-3"><label asp-for="Input.Frequency" class="form-label"></label><select asp-for="Input.Frequency" asp-items="Html.GetEnumSelectList<PayFrequency>()" class="form-select"></select></div>
+                    <div class="col-md-5"><label asp-for="Input.PayDayRule" class="form-label">Pay day rule</label><input asp-for="Input.PayDayRule" class="form-control" /></div>
+                </div>
+                <button class="btn btn-primary" type="submit">Save</button>
+                @if (Model.Edit is not null) { <a class="btn btn-link" asp-page="Index">Cancel</a> }
+            </form>
+        </div>
+    </div>
+}

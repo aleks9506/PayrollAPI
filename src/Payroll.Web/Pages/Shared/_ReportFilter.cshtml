@@ -1,0 +1,18 @@
+@using Payroll.Web.Pages.Reports
+@model ReportFilterModel
+<form method="get" class="row g-2 mb-3">
+    <div class="col-md-4">
+        <select name="periodId" class="form-select">
+            <option value="">Select period…</option>
+            @foreach (var p in Model.Periods) { <option value="@p.Value" selected="@(Model.PeriodId?.ToString() == p.Value)">@p.Text</option> }
+        </select>
+    </div>
+    <div class="col-md-2">
+        <select name="currency" class="form-select">
+            <option value="" selected="@string.IsNullOrEmpty(Model.Currency)">Company currency</option>
+            <option value="COP" selected="@(Model.Currency == "COP")">COP</option>
+            <option value="USD" selected="@(Model.Currency == "USD")">USD</option>
+        </select>
+    </div>
+    <div class="col-auto"><button class="btn btn-secondary" type="submit">Run report</button></div>
+</form>

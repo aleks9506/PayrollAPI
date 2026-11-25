@@ -1,0 +1,35 @@
+@page "{id:guid}"
+@model Payroll.Web.Pages.Companies.DetailsModel
+@{
+    ViewData["Title"] = Model.Company.LegalName;
+}
+<h1 class="h3 mb-3">@Model.Company.LegalName <span class="badge @(Model.Company.IsActive ? "text-bg-success" : "text-bg-secondary")">@(Model.Company.IsActive ? "Active" : "Inactive")</span></h1>
+<p class="text-muted">Created @Fmt.DateTime(Model.Company.CreatedAtUtc)</p>
+
+@if (Model.CanManage)
+{
+    <div class="card form-inline-card mb-3">
+        <div class="card-header">Edit company</div>
+        <div class="card-body">
+            <form method="post" asp-page-handler="Save" asp-route-id="@Model.Company.Id">
+                <div asp-validation-summary="All" class="text-danger"></div>
+                <partial name="_CompanyForm" for="Input" />
+                <button class="btn btn-primary" type="submit">Save</button>
+            </form>
+        </div>
+    </div>
+    <form method="post" asp-page-handler="Deactivate" asp-route-id="@Model.Company.Id">
+        <button class="btn btn-outline-danger" type="submit" data-confirm="Deactivate this company? Historical payroll data is preserved.">Deactivate company</button>
+    </form>
+}
+else
+{
+    <dl class="row">
+        <dt class="col-sm-3">Tax ID</dt><dd class="col-sm-9">@Model.Company.TaxId</dd>
+        <dt class="col-sm-3">Country</dt><dd class="col-sm-9">@Model.Company.CountryCode</dd>
+        <dt class="col-sm-3">Base currency</dt><dd class="col-sm-9">@Model.Company.BaseCurrency</dd>
+        <dt class="col-sm-3">Time zone</dt><dd class="col-sm-9">@Model.Company.TimeZone</dd>
+    </dl>
+    <p class="text-muted">Only company administrators can edit company details.</p>
+}
+<a class="btn btn-link" asp-page="Index">Back to companies</a>

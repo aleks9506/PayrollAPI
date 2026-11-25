@@ -1,0 +1,92 @@
+@page
+@model Payroll.Web.Pages.IndexModel
+@{
+    ViewData["Title"] = "Dashboard";
+}
+<h1 class="h3 mb-3">Dashboard — @Me.Company?.Name</h1>
+
+@if (!Model.IsStaff)
+{
+    <p>Welcome, @Me.DisplayName. Your role (@Me.Role) does not include payroll administration views.</p>
+    <p class="text-muted">Vacation balances and pay stubs are available from the menu when an employee record is selected for you.</p>
+    return;
+}
+
+@if (Model.Period is null)
+{
+    <div class="alert alert-info">No payroll periods exist yet. <a asp-page="/Periods/Index">Create a payroll period</a> to begin.</div>
+    return;
+}
+
+<form method="get" class="row g-2 align-items-end mb-4">
+    <div class="col-auto">
+        <label class="form-label" for="periodId">Period</label>
+        <select id="periodId" name="periodId" class="form-select">
+            @foreach (var p in Model.Periods)
+            {
+                <option value="@p.Id" selected="@(p.Id == Model.Period.Id)">@Fmt.Date(p.StartDate) → @Fmt.Date(p.EndDate) (pay @Fmt.Date(p.PayDate))</option>
+            }
+        </select>
+    </div>
+    <div class="col-auto"><button class="btn btn-secondary" type="submit">Show</button></div>
+</form>
+
+<div class="row g-3">
+    <div class="col-lg-5">
+        <div class="card">
+            <div class="card-header">Payroll runs by status</div>
+            <div class="card-body">
+                @if (!Model.PeriodRuns.Any())
+                {
+                    <p class="text-muted mb-2">No runs for this period.</p>
+                }
+                else
+                {
+                    <ul class="list-unstyled mb-2">
+                        @foreach (var g in Model.RunsByStatus)
+                        {
+                            <li><span class="badge @Fmt.Badge(g.Key)">@g.Key</span> × @g.Count()</li>
+                        }
+                    </ul>
+                    <table class="table table-sm mb-0">
+                        <thead><tr><th>Run</th><th>Status</th><th></th></tr></thead>
+                        <tbody>
+                        @foreach (var r in Model.PeriodRuns.OrderByDescending(r => r.RunNumber))
+                        {
+                            <tr><td>#@r.RunNumber</td><td><span class="badge @Fmt.Badge(r.Status)">@r.Status</span></td><td><a asp-page="/Runs/Details" asp-route-id="@r.Id">Open</a></td></tr>
+                        }
+                        </tbody>
+                    </table>
+                }
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-7">
+        <div class="card">
+            <div class="card-header">Cost summary (approved/closed runs)</div>
+            <div class="card-body">
+                @if (Model.Costs is { } c)
+                {
+                    <table class="table table-sm mb-2">
+                        <tbody>
+                        <tr><th>Gross earnings</th><td class="money">@Fmt.Money(c.GrossEarnings) @c.Currency</td></tr>
+                        <tr><th>Employee deductions</th><td class="money">@Fmt.Money(c.EmployeeDeductions) @c.Currency</td></tr>
+                        <tr><th>Net pay</th><td class="money">@Fmt.Money(c.NetPay) @c.Currency</td></tr>
+                        <tr><th>Employer contributions</th><td class="money">@Fmt.Money(c.EmployerContributions) @c.Currency</td></tr>
+                        <tr><th>Statutory benefits</th><td class="money">@Fmt.Money(c.StatutoryBenefits) @c.Currency</td></tr>
+                        <tr><th>Total payroll cost</th><td class="money fw-bold">@Fmt.Money(c.TotalPayrollCost) @c.Currency</td></tr>
+                        </tbody>
+                    </table>
+                    @foreach (var rate in c.AppliedRates)
+                    {
+                        <p class="small text-muted mb-0">Run @Fmt.Short(rate.RunId): @rate.FromCurrency→@rate.ToCurrency @rate.Rate.ToString("0.########") (rate date @Fmt.Date(rate.RateDate))</p>
+                    }
+                }
+                else
+                {
+                    <p class="text-muted mb-0">@(Model.CostsNote ?? "No cost data available for this period yet.")</p>
+                }
+            </div>
+        </div>
+    </div>
+</div>

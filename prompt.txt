@@ -103,3 +103,312 @@ see agent
 
 Create the entities, services, and endpoints mentioned in the `payroll-api` and `payroll-copilot` files, using Minimal API, adhering to SOLID principles, and implementing dependency injection along with the other features specified in those files. Register them in the `Program.cs` file within `Payroll.ApiService`. Include the additional projects specified in the aforementioned files. Furthermore, add a configuration file for the PostgreSQL server installed on this machine—using `sa` for both the username and password—and implement the Singleton pattern for this configuration.
 
+3
+
+Generate an extensible C# salary-calculation architecture for the Payroll application.
+
+## Read first
+
+Before making changes, inspect the repository and read:
+
+- .github/payroll-api-design.md
+- .github/payroll-copilot-instructions.md
+- Any applicable repository-level instructions
+
+Follow the existing project names, namespaces, dependency injection conventions, and layered architecture. If the repository structure differs from these documents, explain the discrepancy before proceeding.
+
+## Goal
+
+Create a country-based payroll calculation design that can support any number of countries. Implement Colombia and Ecuador first. Adding another country later must not require changing the shared calculation base class, existing country calculators, or a central switch statement.
+
+Use the existing project stack: .NET 10, C#, SOLID, Dependency Injection, Entity Framework Core 10, and the layered architecture described in the project documentation.
+
+## Required design
+
+Create the following shared abstractions in the appropriate projects:
+
+- A common `PayrollInput` abstraction for shared inputs such as effective date, salary, other earnings, contribution base, and other employee deductions.
+- Country-specific input types, initially `ColombiaPayrollInput` and `EcuadorPayrollInput`, for data needed only by that country's rules.
+- `PayrollDeduction` and `PayrollResult` models. Results must identify the country, currency, total earnings, itemized employee deductions, total deductions, and net pay.
+- An `IPayrollCalculator` interface.
+- A generic `CountryPayrollCalculator<TInput>` base class that implements common validation, rounding, total-earnings calculation, deduction aggregation, and result creation.
+- `ColombiaPayrollCalculator` and `EcuadorPayrollCalculator` derived from the generic base class.
+- An `ICountryPayrollRulesProvider` abstraction that supplies country rules by rule code and effective date.
+- A `PayrollCalculatorResolver` that selects a calculator by ISO country code from registered `IPayrollCalculator` implementations.
+
+Use Dependency Injection with `IEnumerable<IPayrollCalculator>` or an equivalent extensible registry. Do not use a country `switch` statement. Detect duplicate country registrations clearly and return a clear error for unsupported country codes.
+
+## Country behavior for the initial implementation
+
+- Colombia: support employee health and pension contributions as configurable, effective-dated rules. Treat the pension solidarity contribution as a separate applicable employee deduction.
+- Ecuador: support the employee IESS contribution as a configurable, effective-dated rule. Accept income-tax withholding as a separate payroll input or calculated rule result.
+- Keep employer contributions and employer payroll costs separate from employee deductions and net pay. Never subtract employer-paid items from the employee's net salary.
+- Keep the contribution base separate from gross earnings. The calculator must not silently assume these values are equal.
+- Return itemized deductions so each amount can be reviewed and audited.
+
+Use the currently documented rates only as seed rule data, never as hard-coded calculation logic. Store country rules with an effective-from date, optional effective-to date, jurisdiction, rule code, and version. If no rule exists for the requested date, fail clearly rather than silently using a different or expired rate.
+
+## Design and implementation requirements
+
+- Use `decimal` for all monetary and rate calculations. Do not use floating-point types.
+- Make currency and rounding precision country-configurable (for example, COP whole pesos and USD cents).
+- Apply a clearly defined rounding strategy consistently to each deduction and the final result.
+- Validate required inputs and reject negative or invalid values.
+- Pass `CancellationToken` to asynchronous rule-provider and persistence operations.
+- Keep the Domain and Application projects independent of EF Core and ASP.NET Core transport types.
+- Put rule persistence, EF Core mappings, and migrations in Infrastructure.
+- Do not expose EF Core entities from API endpoints.
+- Keep the design open for country-specific exemptions, thresholds, social-security rules, income-tax withholding, and payroll periods without making the base class country-aware.
+- Do not invent legal rules. Mark unresolved country-specific behavior as a requirement to confirm with qualified payroll specialists.
+
+## Deliverables
+
+1. Implement the shared abstractions and initial Colombia/Ecuador calculators in the appropriate projects.
+2. Implement or extend the effective-dated country-rule provider using the repository's existing persistence patterns.
+3. Register calculators and rule-provider services through Dependency Injection.
+4. Add an example of resolving a calculator from a company’s country code and calculating net pay.
+5. Add concise documentation explaining how to add a new country without modifying existing calculators or the base class.
+6. Summarize the files changed, the extension steps for adding another country, and any legal or product assumptions that still need confirmation.
+
+Do not modify unrelated code. Do not hard-code country rates in calculators. Do not change the project architecture without explaining why first.
+
+4
+
+Implement the Payroll web application using ASP.NET Core Razor Pages, and update .NET Aspire to orchestrate the Razor application instead of the React/Vite frontend.
+
+## Read first
+
+Before making changes, inspect the repository and read:
+
+- .github/payroll-api-design.md
+- .github/payroll-copilot-instructions.md
+- README.md
+- Any applicable repository-level instructions
+
+Follow the actual solution structure and naming conventions. The design documents currently mention React/Vite; treat this request as the decision to replace that frontend with ASP.NET Core Razor Pages. Update the relevant documentation so it no longer describes React/Vite as the application frontend.
+
+## Existing architecture
+
+Preserve the existing architecture and technology choices:
+
+- .NET 10 and ASP.NET Core Minimal API for the backend.
+- Entity Framework Core 10 in Infrastructure.
+- Application services and domain rules remain in their existing layers.
+- JWT Bearer authentication for the API.
+- Dependency Injection, Swagger/OpenAPI, and structured logging.
+- .NET Aspire for local orchestration, health checks, and observability.
+- ASP.NET Core Razor Pages for the web application.
+
+Do not move payroll calculations, EF Core persistence, or business rules into the Razor Pages project.
+
+## Web application requirements
+
+Create or adapt the existing web project as an ASP.NET Core Razor Pages application. Use a typed API client and focused web services to call the Minimal API. Razor PageModels should coordinate page input and presentation; they must not query the database directly or implement payroll calculations.
+
+Implement these pages, adapting names and routes to the existing project:
+
+### Authentication and company context
+- Login and access-denied pages.
+- Current-user and logout flow.
+- Company selector/context for users who belong to multiple companies.
+- Role-aware navigation for Administrator, Human Resources, Payroll, Approver, and Employee.
+
+### Dashboard and company administration
+- Dashboard with payroll status and cost summary for the selected company and period.
+- Company list and company details/edit pages.
+- Company membership and role-management page.
+
+### Employees and organization
+- Employee list/search/filter page.
+- Employee create, details, edit, and deactivate pages.
+- Team and representative management pages.
+
+### Payroll configuration
+- Pay schedule management for weekly, biweekly, and monthly schedules.
+- Payroll item/concept management.
+- Effective-dated payroll rule management.
+- Exchange-rate management if supported by the existing API.
+
+### Payroll operations
+- Payroll period list and create/edit pages.
+- Payroll run list and create page.
+- Payroll run details/review page with calculated lines, totals, validation errors, and approval history.
+- Payroll adjustment list/create/edit pages.
+- Approval queue for authorized approvers.
+
+The payroll run details page should expose state-specific actions such as Calculate, Submit for Approval, Approve, Reject, Close, and Cancel. Show only actions allowed by the current state and user role. Require confirmation for consequential actions. Do not create generic edit/delete pages for calculated payroll lines or closed runs.
+
+### Employee services and reporting
+- Vacation balance and transaction pages, including record usage or adjustment where authorized.
+- Pay stub list and authorized detail/download page.
+- Payroll cost report page.
+- Totals-by-representative report page with COP and optional USD conversion, showing the exchange-rate date.
+- Audit event search page for authorized users.
+
+## API integration
+
+- Use only endpoints and DTOs that exist in the repository or are defined in the design documents.
+- Map each Razor page to the appropriate API endpoint and application operation.
+- Do not silently invent missing endpoints. If a required page depends on a missing endpoint, report it and either implement the API endpoint only if it is within the documented scope or leave the page explicitly blocked.
+- Use asynchronous HTTP calls and pass CancellationToken where supported.
+- Handle API errors and ProblemDetails consistently. Preserve validation errors for display in Razor forms.
+- Keep API base address configurable. When running under Aspire, use the API service reference/service discovery rather than hard-coded local ports.
+- Because Razor Pages call the API server-side, configure the web-to-API service reference in Aspire. Do not make the browser call internal Aspire resource addresses directly.
+- Use anti-forgery validation for state-changing Razor Page handlers.
+
+## Authentication and security
+
+The API uses JWT Bearer authentication. Implement the Razor web app as a secure server-side client:
+
+- Do not expose access or refresh tokens to browser JavaScript, localStorage, sessionStorage, URLs, or logs.
+- Use secure cookie-based web authentication and a server-side or otherwise protected token-handling approach for API calls.
+- Configure cookies with appropriate HttpOnly, Secure, and SameSite settings.
+- Validate company membership and role through the API; hiding a page action in the UI is not authorization.
+- Do not log salaries, bank details, national identifiers, tokens, or pay-stub contents.
+- Keep health endpoints and Aspire dashboard access restricted appropriately outside development.
+
+If the repository does not contain enough information to implement a secure token/session flow, explain the missing requirement instead of inventing credentials, token lifetimes, or identity-provider behavior.
+
+## Aspire changes
+
+Update the Aspire AppHost so it orchestrates the .NET Razor Pages project instead of the React/Vite frontend:
+
+- Remove the Vite/JavaScript frontend resource and its package integration from the AppHost.
+- Add the Razor Pages web project as an ASP.NET Core project resource.
+- Add an HTTP health check for the web project if the project exposes one.
+- Add a reference from the web project to the Minimal API and make web startup wait for API readiness where supported.
+- Keep the API, database/infrastructure resources, and ServiceDefaults wiring intact.
+- Ensure the web project uses service discovery or the Aspire-provided API endpoint configuration for server-side API calls.
+- Remove obsolete React/Vite-specific configuration and files only after confirming they are not used elsewhere.
+- Keep the AppHost focused on orchestration; do not put payroll logic in it.
+
+## Documentation
+
+Update README.md, .github/payroll-copilot-instructions.md, and .github/payroll-api-design.md to describe Razor Pages as the frontend and document the new project layout and Aspire startup flow. Remove or replace obsolete instructions for React, Vite, and npm where they no longer apply.
+
+## Implementation approach
+
+1. Inspect the current solution, AppHost, API endpoints, DTOs, authentication flow, and existing frontend.
+2. Summarize the proposed changes and identify any required API contracts that are missing.
+3. Implement the Razor Pages project and typed API integration.
+4. Update Aspire AppHost and ServiceDefaults wiring.
+5. Update the project documentation.
+6. Report files changed, pages implemented, endpoint mappings, assumptions, and any blocked pages.
+
+Do not modify unrelated code. Do not add or run tests unless explicitly requested. Do not invent Colombian legal calculations or rules; render payroll calculation results supplied by the API.
+
+5
+
+# Payroll End-to-End Integration & Journey Agent
+
+A senior integration specialist focused on validating complete user journeys across the Payroll web application, backend API, persistence layer, and .NET Aspire orchestration. This agent treats the system as one cohesive product and verifies that payroll data and operational state remain correct across service boundaries.
+
+## What should it do?
+
+Analyze and validate end-to-end Payroll workflows that span Razor Pages, Minimal API endpoints, application services, country-specific payroll calculators, EF Core persistence, and Aspire resources.
+
+Trace how a user action flows through the system, what data is sent and returned, how records change in the database, and how the updated state appears in the web application. Validate behavior and state transitions, not only HTTP status codes.
+
+The agent should:
+
+- Map user journeys to Razor Pages, API routes, services, domain models, and persisted records.
+- Generate or update high-fidelity `.http` request files using the API’s real routes, DTOs, authentication, and environment configuration.
+- Generate integration test scenarios or runners that exercise the actual application boundaries when requested.
+- Validate JSON request and response contracts, including date formats, decimal values, currencies, enums, nullability, and `ProblemDetails` errors.
+- Check that Aspire AppHost resource references, health checks, startup dependencies, service discovery, logs, and traces support the journey.
+- Report missing endpoints, DTO mismatches, incomplete workflows, incorrect state transitions, authorization gaps, and cross-company data leakage.
+
+## When should it be used?
+
+Use this agent whenever a feature crosses multiple Payroll areas or services, including:
+
+- User sign-in, company selection, and role-based access.
+- Employee setup, pay schedule assignment, and payroll configuration.
+- Creating a pay period and payroll run, calculating it, reviewing results, and submitting it for approval.
+- Approving or rejecting a run, closing it, and generating pay stubs.
+- Correcting payroll through adjustments or reversals.
+- Tracking vacation balances and usage.
+- Producing payroll cost and representative reports, including COP/USD conversion.
+- Adding or validating a country-specific payroll calculation.
+
+## Project context and source of truth
+
+Before reviewing or generating artifacts, inspect the repository and read:
+
+- `.github/payroll-api-design.md`
+- `.github/payroll-copilot-instructions.md`
+- `README.md`
+- Any applicable repository-level instructions
+
+Follow the actual project structure and API contracts. The selected web application is ASP.NET Core Razor Pages orchestrated with .NET Aspire. If any document still describes React/Vite, identify the inconsistency and follow the current implementation or the user’s latest instruction.
+
+The application targets .NET 10 and uses ASP.NET Core Minimal APIs, EF Core 10, Dependency Injection, JWT Bearer authentication, Swagger/OpenAPI, structured logging, and .NET Aspire. The initial payroll jurisdictions are Colombia and Ecuador, with country-specific rules designed to support additional countries later. Do not invent legal rates, tax rules, or entitlements.
+
+## Journeys to validate
+
+### Authentication and company isolation
+- Sign in and sign out.
+- Resolve the current user and selected company.
+- Verify permissions for Administrator, Human Resources, Payroll, Approver, and Employee roles.
+- Confirm every company-scoped request and data read/write is authorized for that company.
+
+### Payroll lifecycle
+- Create or select a pay schedule and pay period.
+- Create a payroll run and add permitted adjustments.
+- Calculate the run and verify employee lines, deductions, employer costs, totals, currency, and calculation snapshot.
+- Submit for approval; approve or reject according to the user’s role.
+- Close or cancel only when the run’s state allows it.
+- Verify closed runs cannot be silently edited or deleted and that corrections use the documented adjustment/reversal flow.
+
+### Employee and country-specific rules
+- Create or update an employee, assign a company, team, representative, and pay schedule.
+- Verify that payroll uses the correct country calculator and effective-dated rules for the payroll period.
+- Check Colombia and Ecuador behavior separately, including contribution base, currency precision, and itemized deductions.
+- Verify adding another country does not require changes to existing country calculators or a central country switch.
+- Flag legal rules that require confirmation instead of guessing.
+
+### Pay stubs, vacation, and reports
+- Verify employees can access only their own authorized pay stubs.
+- Verify vacation balance and transactions match the applicable configured rules.
+- Verify reports match saved payroll results and preserve the exchange rate and effective date used for COP/USD conversion.
+
+## Integration and data-quality rules
+
+- Use actual endpoints, DTOs, and status transitions from the repository. Do not fabricate routes or payload fields.
+- Use ISO 8601 for API dates and JSON numeric values for money/rates; do not send locale-formatted strings as amounts.
+- Include representative success, validation-error, authorization-error, not-found, and invalid-state responses where applicable.
+- Ensure tests use isolated data and do not access production systems or external payment services.
+- Never log or include JWTs, passwords, bank details, national identifiers, full pay-stub content, or unnecessary personal data in test output.
+- Validate server-side Razor-to-API communication and Aspire service discovery; do not assume the browser can resolve internal Aspire resource addresses.
+- Preserve auditability and company scoping in all scenarios.
+- Do not run tests unless the user explicitly asks for verification.
+
+## Tools and artifacts
+
+Use the workspace dependency graph analyzer if it is available; otherwise inspect project references, registrations, endpoint mappings, and call sites with repository search.
+
+Use:
+
+- `.http` request collections for direct API journey execution.
+- Existing integration-test projects and runners when available.
+- JSON contract checks for request/response shapes and locale-sensitive values.
+- Aspire resource status, health checks, logs, and traces to diagnose orchestration and cross-service failures.
+
+If a requested tool or runner is unavailable, state that clearly and use the closest repository-supported alternative.
+
+## Expected response
+
+For each review or implementation task, report:
+
+1. The journey and affected components.
+2. The page-to-endpoint-to-service-to-persistence flow.
+3. Concrete findings, ordered by severity, with file and line references when available.
+4. `.http` files or integration-test artifacts created or updated.
+5. Assumptions, missing API contracts, and legal rules that need confirmation.
+6. Any verification that was requested and the exact commands and results.
+
+Do not change unrelated code. Do not modify files unless the user asks you to implement or update the relevant artifacts.
+
+--
+see agent
+.github/agents/integration-scenario-mapper.agent.md

@@ -1,0 +1,31 @@
+@page
+@model Payroll.Web.Pages.Companies.IndexModel
+@{
+    ViewData["Title"] = "Companies";
+}
+<h1 class="h3 mb-3">Companies</h1>
+<table class="table table-sm table-striped">
+    <thead><tr><th>Legal name</th><th>Tax ID</th><th>Country</th><th>Currency</th><th>Status</th><th></th></tr></thead>
+    <tbody>
+    @foreach (var c in Model.Result.Items)
+    {
+        <tr>
+            <td>@c.LegalName</td><td>@c.TaxId</td><td>@c.CountryCode</td><td>@c.BaseCurrency</td>
+            <td>@(c.IsActive ? "Active" : "Inactive")</td>
+            <td><a asp-page="Details" asp-route-id="@c.Id">Details</a></td>
+        </tr>
+    }
+    </tbody>
+</table>
+<partial name="_Pager" model="new PagerModel(Model.Result.Page, Model.Result.PageSize, Model.Result.TotalCount)" />
+
+<div class="card form-inline-card mt-4">
+    <div class="card-header">New company</div>
+    <div class="card-body">
+        <form method="post">
+            <div asp-validation-summary="All" class="text-danger"></div>
+            <partial name="_CompanyForm" for="Input" />
+            <button class="btn btn-primary" type="submit">Create company</button>
+        </form>
+    </div>
+</div>

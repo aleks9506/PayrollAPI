@@ -1,0 +1,21 @@
+@model PagerModel
+@{
+    string Link(int page)
+    {
+        var query = Context.Request.Query
+            .Where(q => !string.Equals(q.Key, "pageNumber", StringComparison.OrdinalIgnoreCase))
+            .Select(q => $"{Uri.EscapeDataString(q.Key)}={Uri.EscapeDataString(q.Value.ToString())}")
+            .Append($"pageNumber={page}");
+        return Context.Request.Path + "?" + string.Join("&", query);
+    }
+}
+@if (Model.TotalPages > 1)
+{
+    <nav aria-label="Pages">
+        <ul class="pagination pagination-sm">
+            <li class="page-item @(Model.Page <= 1 ? "disabled" : "")"><a class="page-link" href="@Link(Model.Page - 1)">Previous</a></li>
+            <li class="page-item disabled"><span class="page-link">Page @Model.Page of @Model.TotalPages (@Model.TotalCount)</span></li>
+            <li class="page-item @(Model.Page >= Model.TotalPages ? "disabled" : "")"><a class="page-link" href="@Link(Model.Page + 1)">Next</a></li>
+        </ul>
+    </nav>
+}

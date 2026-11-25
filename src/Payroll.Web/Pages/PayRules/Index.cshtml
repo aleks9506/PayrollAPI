@@ -1,0 +1,62 @@
+@page
+@model Payroll.Web.Pages.PayRules.IndexModel
+@{
+    ViewData["Title"] = "Payroll rules";
+}
+<h1 class="h3 mb-3">Payroll rules (effective-dated)</h1>
+<form method="get" class="row g-2 mb-3">
+    <div class="col-md-3"><input name="ruleType" value="@Model.RuleType" class="form-control" placeholder="Filter by rule type" /></div>
+    <div class="col-auto"><button class="btn btn-secondary" type="submit">Filter</button></div>
+</form>
+<table class="table table-sm table-striped">
+    <thead><tr><th>Type</th><th>Country</th><th>Version</th><th>Effective</th><th>State</th><th>Source</th><th></th></tr></thead>
+    <tbody>
+    @foreach (var r in Model.Result.Items)
+    {
+        <tr>
+            <td>@r.RuleType</td><td>@r.CountryCode</td><td>@r.Version</td>
+            <td>@Fmt.Date(r.EffectiveFrom) → @Fmt.Date(r.EffectiveTo)</td>
+            <td>@(r.IsDraft ? "Draft" : "Published")@(r.IsActive ? "" : " (inactive)")</td>
+            <td>@(r.SourceReference ?? "—")</td>
+            <td class="text-end">
+                <details><summary class="small">Parameters</summary><pre class="json">@r.ParametersJson</pre></details>
+                @if (Model.CanManage)
+                {
+                    @if (r.IsDraft)
+                    {
+                        <a class="btn btn-sm btn-outline-secondary" asp-page="Index" asp-route-edit="@r.Id">Edit</a>
+                        <form method="post" asp-page-handler="Publish" asp-route-id="@r.Id" class="d-inline">
+                            <button class="btn btn-sm btn-outline-success" type="submit" data-confirm="Publish this rule? Published rules affect payroll calculations from their effective date.">Publish</button>
+                        </form>
+                    }
+                    <form method="post" asp-page-handler="Delete" asp-route-id="@r.Id" class="d-inline">
+                        <button class="btn btn-sm btn-outline-danger" type="submit" data-confirm="Remove this rule?">Remove</button>
+                    </form>
+                }
+            </td>
+        </tr>
+    }
+    </tbody>
+</table>
+<partial name="_Pager" model="new PagerModel(Model.Result.Page, Model.Result.PageSize, Model.Result.TotalCount)" />
+@if (Model.CanManage)
+{
+    <div class="card form-inline-card">
+        <div class="card-header">@(Model.Edit is null ? "New rule (saved as draft)" : "Edit draft rule")</div>
+        <div class="card-body">
+            <form method="post" asp-page-handler="Save" asp-route-edit="@Model.Edit">
+                <div asp-validation-summary="All" class="text-danger"></div>
+                <div class="row g-3 mb-3">
+                    <div class="col-md-4"><label asp-for="Input.RuleType" class="form-label">Rule type</label><input asp-for="Input.RuleType" class="form-control" /></div>
+                    <div class="col-md-2"><label asp-for="Input.CountryCode" class="form-label">Country</label><input asp-for="Input.CountryCode" class="form-control" maxlength="2" /></div>
+                    <div class="col-md-3"><label asp-for="Input.EffectiveFrom" class="form-label">Effective from</label><input asp-for="Input.EffectiveFrom" type="date" class="form-control" /></div>
+                    <div class="col-md-3"><label asp-for="Input.EffectiveTo" class="form-label">Effective to</label><input asp-for="Input.EffectiveTo" type="date" class="form-control" /></div>
+                    <div class="col-12"><label asp-for="Input.SourceReference" class="form-label">Source reference (legal/authority citation)</label><input asp-for="Input.SourceReference" class="form-control" /></div>
+                    <div class="col-12"><label asp-for="Input.ParametersJson" class="form-label">Parameters (JSON)</label><textarea asp-for="Input.ParametersJson" rows="6" class="form-control font-monospace"></textarea></div>
+                </div>
+                <button class="btn btn-primary" type="submit">Save draft</button>
+                @if (Model.Edit is not null) { <a class="btn btn-link" asp-page="Index">Cancel</a> }
+            </form>
+        </div>
+    </div>
+}

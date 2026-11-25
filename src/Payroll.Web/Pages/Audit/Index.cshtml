@@ -1,0 +1,22 @@
+@page
+@model Payroll.Web.Pages.Audit.IndexModel
+@{
+    ViewData["Title"] = "Audit events";
+}
+<h1 class="h3 mb-3">Audit events</h1>
+<form method="get" class="row g-2 mb-3">
+    <div class="col-md-2"><label class="form-label small" for="From">From</label><input id="From" name="from" type="date" value="@Model.From?.ToString("yyyy-MM-dd")" class="form-control" /></div>
+    <div class="col-md-2"><label class="form-label small" for="To">To</label><input id="To" name="to" type="date" value="@Model.To?.ToString("yyyy-MM-dd")" class="form-control" /></div>
+    <div class="col-md-3"><label class="form-label small" for="EntityType">Entity type</label><input id="EntityType" name="entityType" value="@Model.EntityType" class="form-control" /></div>
+    <div class="col-auto align-self-end"><button class="btn btn-secondary" type="submit">Search</button></div>
+</form>
+<table class="table table-sm table-striped">
+    <thead><tr><th>When</th><th>Actor</th><th>Action</th><th>Entity</th><th>Entity id</th></tr></thead>
+    <tbody>
+    @foreach (var e in Model.Result.Items)
+    {
+        <tr><td>@Fmt.DateTime(e.OccurredAtUtc)</td><td>@Fmt.Short(e.ActorUserId)</td><td>@e.Action</td><td>@e.EntityType</td><td>@Fmt.Short(e.EntityId)</td></tr>
+    }
+    </tbody>
+</table>
+<partial name="_Pager" model="new PagerModel(Model.Result.Page, Model.Result.PageSize, Model.Result.TotalCount)" />

@@ -1,0 +1,42 @@
+@page "{id:guid?}"
+@model Payroll.Web.Pages.Employees.EditModel
+@{
+    ViewData["Title"] = Model.IsNew ? "New employee" : "Edit employee";
+}
+<h1 class="h3 mb-3">@ViewData["Title"]</h1>
+<form method="post" class="form-inline-card">
+    <div asp-validation-summary="All" class="text-danger"></div>
+    <input type="hidden" asp-for="Id" />
+    <div class="row g-3 mb-3">
+        <div class="col-md-3"><label asp-for="Input.EmployeeNumber" class="form-label">Employee number</label><input asp-for="Input.EmployeeNumber" class="form-control" /><span asp-validation-for="Input.EmployeeNumber" class="text-danger"></span></div>
+        <div class="col-md-4"><label asp-for="Input.FirstName" class="form-label">First name</label><input asp-for="Input.FirstName" class="form-control" /><span asp-validation-for="Input.FirstName" class="text-danger"></span></div>
+        <div class="col-md-5"><label asp-for="Input.LastName" class="form-label">Last name</label><input asp-for="Input.LastName" class="form-control" /><span asp-validation-for="Input.LastName" class="text-danger"></span></div>
+        <div class="col-md-4"><label asp-for="Input.Email" class="form-label"></label><input asp-for="Input.Email" class="form-control" /><span asp-validation-for="Input.Email" class="text-danger"></span></div>
+        <div class="col-md-4"><label asp-for="Input.JobTitle" class="form-label">Job title</label><input asp-for="Input.JobTitle" class="form-control" /><span asp-validation-for="Input.JobTitle" class="text-danger"></span></div>
+        <div class="col-md-4"><label asp-for="Input.Department" class="form-label"></label><input asp-for="Input.Department" class="form-control" /></div>
+        <div class="col-md-4"><label asp-for="Input.TeamId" class="form-label">Team</label><select asp-for="Input.TeamId" asp-items="Model.Teams" class="form-select"><option value="">—</option></select></div>
+        <div class="col-md-4"><label asp-for="Input.RepresentativeId" class="form-label">Representative</label><select asp-for="Input.RepresentativeId" asp-items="Model.Representatives" class="form-select"><option value="">—</option></select></div>
+        <div class="col-md-2"><label asp-for="Input.HireDate" class="form-label">Hire date</label><input asp-for="Input.HireDate" type="date" class="form-control" /></div>
+        <div class="col-md-2"><label asp-for="Input.EndDate" class="form-label">End date</label><input asp-for="Input.EndDate" type="date" class="form-control" /></div>
+        <div class="col-md-3"><label asp-for="Input.PayType" class="form-label">Pay type</label><select asp-for="Input.PayType" asp-items="Html.GetEnumSelectList<PayType>()" class="form-select"></select></div>
+        <div class="col-md-3"><label asp-for="Input.BaseSalary" class="form-label">Base salary</label><input asp-for="Input.BaseSalary" type="text" inputmode="decimal" class="form-control" /><span asp-validation-for="Input.BaseSalary" class="text-danger"></span></div>
+        <div class="col-md-2"><label asp-for="Input.Currency" class="form-label"></label><input asp-for="Input.Currency" class="form-control" maxlength="3" /><span asp-validation-for="Input.Currency" class="text-danger"></span></div>
+    </div>
+    <div class="card mb-3">
+        <div class="card-body">
+            <h2 class="h6">Linked user and payment reference</h2>
+            @if (!Model.IsNew)
+            {
+                <div class="alert alert-warning small">
+                    The API does not return these two values, and saving replaces whatever is stored. Re-enter them if this employee has a linked user or payment reference; leaving them blank clears them.
+                </div>
+            }
+            <div class="row g-3">
+                <div class="col-md-5"><label asp-for="Input.UserId" class="form-label">Linked user ID (optional)</label><input asp-for="Input.UserId" class="form-control" autocomplete="off" /><span asp-validation-for="Input.UserId" class="text-danger"></span></div>
+                <div class="col-md-5"><label asp-for="Input.PaymentDetailsReference" class="form-label">Payment details reference (optional)</label><input asp-for="Input.PaymentDetailsReference" class="form-control" autocomplete="off" /></div>
+            </div>
+        </div>
+    </div>
+    <button class="btn btn-primary" type="submit">Save</button>
+    <a class="btn btn-link" asp-page="Index">Cancel</a>
+</form>

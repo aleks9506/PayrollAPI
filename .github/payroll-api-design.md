@@ -9,7 +9,7 @@
 - Currency: COP as the initial payroll currency; USD conversion is for reporting.
 - Vacation entitlement and accrual must follow Colombian rules applicable to the relevant date. Keep rules configurable and effective-dated.
 - Retain payroll and related information for five years, subject to confirmation against applicable Colombian retention and privacy requirements.
-- Use .NET Aspire to orchestrate the API, React/Vite frontend, and selected infrastructure resources during local development, with shared telemetry and health checks.
+- Use .NET Aspire to orchestrate the API, the Razor Pages web application, and selected infrastructure resources during local development, with shared telemetry and health checks.
 
 .NET 10
  is an LTS release. ASP.NET Core recommends Minimal APIs for new HTTP API projects; endpoint groups can organize route modules and apply shared authorization and metadata. [Microsoft: Minimal API overview](https://learn.microsoft.com/en-us/aspnet/core/fundamentals/minimal-apis/overview?view=aspnetcore-10.0) · [.NET release and support policy](https://learn.microsoft.com/en-us/dotnet/core/releases-and-support)
@@ -24,6 +24,7 @@ src/
   Payroll.Application/     # service interfaces, DTOs, validators, use cases
   Payroll.Domain/          # entities, value objects, enums, domain rules
   Payroll.Infrastructure/  # EF Core, database, repositories, integrations
+  Payroll.Web/             # ASP.NET Core Razor Pages frontend; typed API client, cookie session, no payroll logic
 ```
 
 Use dependency inversion: API endpoints depend on application interfaces; application services depend on repository and integration interfaces; infrastructure implements those interfaces. Register these dependencies through ASP.NET Core Dependency Injection. Keep HTTP concerns out of domain entities. Use request/response DTOs instead of binding or returning database entities directly.
@@ -32,11 +33,19 @@ For larger modules, define endpoint groups such as `CompanyEndpoints`, `Employee
 
 ### Aspire orchestration
 
-Use a C# Aspire AppHost (`Payroll.AppHost`) to run the Minimal API, React/Vite web app, and configured infrastructure resources as one local application. Add the Aspire JavaScript hosting integration for Vite, connect the web resource to the API, and express startup dependencies and API health checks in the AppHost. Keep the AppHost limited to orchestration; payroll rules and service registrations belong in their application projects.
+Use a C# Aspire AppHost (`Payroll.AppHost`) to run the Minimal API (`apiservice`), the Razor Pages web app (`webfrontend`), and configured infrastructure resources as one local application. Both are ASP.NET Core project resources with HTTP health checks; the web resource references the API and waits for it to be healthy. Keep the AppHost limited to orchestration; payroll rules and service registrations belong in their application projects.
 
-Reference `Payroll.ServiceDefaults` from the API. Call `AddServiceDefaults()` during API host setup and `MapDefaultEndpoints()` when mapping endpoints. These defaults provide OpenTelemetry, health checks, service discovery, and resilient `HttpClient` configuration. Keep the shared project limited to service-default behavior; do not put payroll models or business logic there. Restrict health endpoints and dashboards outside development.
+Reference `Payroll.ServiceDefaults` from the API and the web project. Call `AddServiceDefaults()` during host setup and `MapDefaultEndpoints()` when mapping endpoints. These defaults provide OpenTelemetry, health checks, service discovery, and resilient `HttpClient` configuration. Keep the shared project limited to service-default behavior; do not put payroll models or business logic there. Restrict health endpoints and dashboards outside development.
 
-The browser must still be able to reach the API: configure a Vite development proxy or an explicit API origin/CORS policy, and define production routing separately. An AppHost resource reference alone does not configure the browser's network path. Keep ports and credentials out of source-controlled frontend configuration. Aspire supports C# AppHosts and Vite/React resources; `aspire run` starts the AppHost, resources, and dashboard. [Aspire AppHost overview](https://learn.microsoft.com/en-us/dotnet/aspire/fundamentals/app-host-overview) · [JavaScript/Vite integration](https://learn.microsoft.com/en-us/dotnet/aspire/get-started/build-aspire-apps-with-nodejs) · [Service Defaults](https://learn.microsoft.com/en-us/dotnet/aspire/fundamentals/service-defaults) · [Aspire CLI](https://learn.microsoft.com/en-us/dotnet/aspire/cli/overview)
+### Web application (`Payroll.Web`)
+
+Razor Pages call the API server-side, so the browser never needs the API's address: the web project resolves the API through Aspire service discovery (`https+http://apiservice`) or `Api:BaseAddress` when set. Authentication is a backend-for-frontend: the user signs in on the web app, which calls `POST /api/v1/auth/login`, keeps the access and refresh tokens in a database-backed session (encrypted `web_sessions` rows managed through service-key-protected `/api/v1/web-sessions` endpoints; sliding `LifetimeMinutes`, default 24 hours), and gives the browser only an `HttpOnly`, `SameSite` session cookie (`Secure` outside development). The web app refreshes tokens itself (one instance at a time via a database lease, because refresh tokens rotate) and revokes the refresh token on logout. State-changing handlers are POST-only with antiforgery validation. The API remains the authorization boundary for company membership and role; UI role checks only hide controls.
+
+Page-to-endpoint mapping (all under `/api/v1`): Login/Logout → `auth/login`, `auth/logout`, `auth/me`; Companies and Members → `companies`, `companies/{id}/memberships`; Employees → `companies/{id}/employees` (+ `pay-schedule`); Teams, Representatives → `teams`, `representatives`; Pay schedules, Periods, Payroll items, Rules (draft/publish), Exchange rates, Adjustments → `pay-schedules`, `pay-periods`, `pay-items`, `payroll-rules`, `exchange-rates`, `adjustments`; Runs and Approvals → `payroll-runs` and its `calculate|submit|approve|reject|close|cancel|reopen`, `lines`, `approvals` sub-resources (the approval queue is `payroll-runs?status=Submitted`); Vacation → `employees/{id}/vacation/...`; Pay stubs → `pay-stubs`; Reports → `reports/payroll-costs`, `reports/by-representative`, `reports/payroll-costs/export`; Audit → `audit-events`. Company-scoped routes are prefixed with `companies/{companyId}/`.
+
+Known API gaps affecting the web app: `EmployeeDto` does not return `UserId` or `PaymentDetailsReference` although `PUT` overwrites them; the Employee role has no endpoint to discover its own employee id (self-service pages need a link carrying `employeeId`); memberships expose only `UserId`; there is no dedicated approval-queue, list-all-pay-stubs, or run-level validation-error endpoint.
+
+Aspire supports C# AppHosts; `aspire run` starts the AppHost, resources, and dashboard. [Aspire AppHost overview](https://learn.microsoft.com/en-us/dotnet/aspire/fundamentals/app-host-overview) · [Service Defaults](https://learn.microsoft.com/en-us/dotnet/aspire/fundamentals/service-defaults) · [Aspire CLI](https://learn.microsoft.com/en-us/dotnet/aspire/cli/overview)
 
 ## 3. Core data models
 
@@ -89,6 +98,16 @@ Store bank or payment account data through a secured provider/token reference wh
 | `PayrollAdjustment` | `Id`, `CompanyId`, `EmployeeId`, `PayrollPeriodId`, `ItemDefinitionId`, `Amount`, `Reason`, `CreatedBy`, `CreatedAtUtc` |
 
 The run should calculate and retain gross pay, employee deductions, employer contributions, statutory benefits, and net pay through its payroll lines. Save a calculation snapshot so later rule updates do not change a closed run.
+
+### Country-calculator integration
+
+Statutory payroll is opt-in for each company and country. A company remains on its existing configured payroll-item calculation until an authorized Administrator explicitly enables statutory payroll from an effective date.
+
+The architecture uses `IPayrollCalculator`, `CountryPayrollCalculator<TInput>`, country-specific input models, `PayrollResult`, `PayrollDeduction`, `ICountryPayrollRulesProvider`, and `PayrollCalculatorResolver`. Colombia and Ecuador are implemented first and are selected by registered ISO country-code calculators; adding a country does not require a central switch.
+
+Contribution bases are effective-dated, country-specific classifications of earning pay items. The model supports separate Colombia health and pension bases and Ecuador IESS. Gross earnings are not a fallback. Before statutory calculation runs, the application validates the enablement, required effective-dated country rules, required `CountryStatutory` deduction pay items, and classifications for every effective earning item. Missing configuration blocks calculation with clear details.
+
+Statutory lines remain itemized, employer contributions remain separate from employee deductions and net pay, and the run snapshot retains the rules, classifications, and warnings used. No legal rate or classification is seeded without payroll-specialist confirmation.
 
 ### Rules, vacation, currency, and reporting
 
@@ -153,6 +172,8 @@ Require authentication and verify company membership and role on every request. 
 | Payroll periods | `GET /api/v1/companies/{companyId}/pay-periods` · `POST /api/v1/companies/{companyId}/pay-periods` · `GET /api/v1/companies/{companyId}/pay-periods/{periodId}` · `PUT /api/v1/companies/{companyId}/pay-periods/{periodId}` · `DELETE /api/v1/companies/{companyId}/pay-periods/{periodId}` |
 | Payroll item definitions | `GET /api/v1/companies/{companyId}/pay-items` · `POST /api/v1/companies/{companyId}/pay-items` · `GET /api/v1/companies/{companyId}/pay-items/{itemId}` · `PUT /api/v1/companies/{companyId}/pay-items/{itemId}` · `DELETE /api/v1/companies/{companyId}/pay-items/{itemId}` |
 | Payroll rules | `GET /api/v1/companies/{companyId}/payroll-rules` · `POST /api/v1/companies/{companyId}/payroll-rules` · `GET /api/v1/companies/{companyId}/payroll-rules/{ruleId}` · `PUT /api/v1/companies/{companyId}/payroll-rules/{ruleId}` · `DELETE /api/v1/companies/{companyId}/payroll-rules/{ruleId}` |
+| Statutory payroll | `GET /api/v1/companies/{companyId}/statutory-payroll` · `GET /api/v1/companies/{companyId}/statutory-payroll/readiness` · `POST /api/v1/companies/{companyId}/statutory-payroll/enable` · `POST /api/v1/companies/{companyId}/statutory-payroll/disable` |
+| Contribution-base classifications | `GET /api/v1/companies/{companyId}/statutory-payroll/contribution-base-classifications` · `POST /api/v1/companies/{companyId}/statutory-payroll/contribution-base-classifications` · `DELETE /api/v1/companies/{companyId}/statutory-payroll/contribution-base-classifications/{classificationId}` |
 | Payroll adjustments | `GET /api/v1/companies/{companyId}/adjustments?periodId={id}` · `POST /api/v1/companies/{companyId}/adjustments` · `GET /api/v1/companies/{companyId}/adjustments/{adjustmentId}` · `PUT /api/v1/companies/{companyId}/adjustments/{adjustmentId}` · `DELETE /api/v1/companies/{companyId}/adjustments/{adjustmentId}` |
 | Payroll runs | `GET /api/v1/companies/{companyId}/payroll-runs` · `POST /api/v1/companies/{companyId}/payroll-runs` · `GET /api/v1/companies/{companyId}/payroll-runs/{runId}` |
 | Run commands | `POST /api/v1/companies/{companyId}/payroll-runs/{runId}/calculate` · `POST .../{runId}/submit` · `POST .../{runId}/approve` · `POST .../{runId}/reject` · `POST .../{runId}/close` · `POST .../{runId}/cancel` |
@@ -263,7 +284,7 @@ app.MapPayrollEndpoints();
 app.Run();
 ```
 
-The Aspire AppHost is a separate project and registers the API project and React/Vite resource using the Aspire hosting integrations. From the `src` directory, start the full local application with `aspire run`; use `dotnet run --project src/Payroll.AppHost` from the repository root as an alternative. Install the .NET 10 SDK and Aspire CLI, and keep the AppHost SDK and hosting integration package versions aligned. The Aspire CLI documentation describes `aspire run` as the command that builds and starts the AppHost resources and launches the dashboard. [Aspire CLI overview](https://learn.microsoft.com/en-us/dotnet/aspire/cli/overview)
+The Aspire AppHost is a separate project and registers the API project and the Razor Pages web project using the Aspire hosting integrations. From the `src` directory, start the full local application with `aspire run`; use `dotnet run --project src/Payroll.AppHost` from the repository root as an alternative. Install the .NET 10 SDK and Aspire CLI, and keep the AppHost SDK and hosting integration package versions aligned. The Aspire CLI documentation describes `aspire run` as the command that builds and starts the AppHost resources and launches the dashboard. [Aspire CLI overview](https://learn.microsoft.com/en-us/dotnet/aspire/cli/overview)
 
 ## 9. First implementation sequence
 

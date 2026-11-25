@@ -1,37 +1,45 @@
-using Payroll.Web;
-using Payroll.Web.Components;
+using System.Globalization;
+using Microsoft.AspNetCore.Localization;
+using Payroll.Web.Security;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Add service defaults & Aspire client integrations.
 builder.AddServiceDefaults();
 
-// Add services to the container.
-builder.Services.AddRazorComponents()
-    .AddInteractiveServerComponents();
+builder.Services.AddPayrollWebSecurity(builder.Environment);
+builder.Services.AddPayrollApiClients(builder.Configuration);
 
-builder.Services.AddOutputCache();
+// Every page requires sign-in through the fallback authorization policy; Login, AccessDenied and Error opt out.
+builder.Services.AddRazorPages()
+    .AddMvcOptions(options => options.Filters.Add<PayrollPageFilter>());
 
 var app = builder.Build();
 
 if (!app.Environment.IsDevelopment())
 {
-    app.UseExceptionHandler("/Error", createScopeForErrors: true);
-    // The default HSTS value is 30 days. You may want to change this for production scenarios, see https://aka.ms/aspnetcore-hsts.
+    app.UseExceptionHandler("/Error");
     app.UseHsts();
 }
 
 app.UseHttpsRedirection();
 
-app.UseAntiforgery();
+// Money and dates are rendered and parsed with one fixed culture so users never get locale-dependent decimals.
+var culture = new CultureInfo("en-US");
+app.UseRequestLocalization(new RequestLocalizationOptions
+{
+    DefaultRequestCulture = new RequestCulture(culture),
+    SupportedCultures = [culture],
+    SupportedUICultures = [culture],
+    RequestCultureProviders = []
+});
 
-app.UseOutputCache();
+app.UseStaticFiles();
+app.UseSecurityHeaders();
 
-app.MapStaticAssets();
+app.UseAuthentication();
+app.UseAuthorization();
 
-app.MapRazorComponents<App>()
-    .AddInteractiveServerRenderMode();
-
+app.MapRazorPages();
 app.MapDefaultEndpoints();
 
 app.Run();

@@ -1,0 +1,8 @@
+@model Payroll.Web.Api.CompanyRequest
+<div class="row g-3 mb-3">
+    <div class="col-md-6"><label asp-for="LegalName" class="form-label"></label><input asp-for="LegalName" class="form-control" /><span asp-validation-for="LegalName" class="text-danger"></span></div>
+    <div class="col-md-6"><label asp-for="TaxId" class="form-label"></label><input asp-for="TaxId" class="form-control" /><span asp-validation-for="TaxId" class="text-danger"></span></div>
+    <div class="col-md-2"><label asp-for="CountryCode" class="form-label">Country (ISO-2)</label><input asp-for="CountryCode" class="form-control" maxlength="2" /><span asp-validation-for="CountryCode" class="text-danger"></span></div>
+    <div class="col-md-2"><label asp-for="BaseCurrency" class="form-label">Base currency</label><input asp-for="BaseCurrency" class="form-control" maxlength="3" /><span asp-validation-for="BaseCurrency" class="text-danger"></span></div>
+    <div class="col-md-4"><label asp-for="TimeZone" class="form-label">Time zone</label><input asp-for="TimeZone" class="form-control" /><span asp-validation-for="TimeZone" class="text-danger"></span></div>
+</div>

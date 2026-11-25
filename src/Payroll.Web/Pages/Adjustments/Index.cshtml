@@ -1,0 +1,59 @@
+@page
+@model Payroll.Web.Pages.Adjustments.IndexModel
+@{
+    ViewData["Title"] = "Payroll adjustments";
+}
+<h1 class="h3 mb-3">Payroll adjustments</h1>
+<form method="get" class="row g-2 mb-3">
+    <div class="col-md-4">
+        <select name="periodId" class="form-select">
+            <option value="">All periods</option>
+            @foreach (var p in Model.Periods) { <option value="@p.Value" selected="@(Model.PeriodId?.ToString() == p.Value)">@p.Text</option> }
+        </select>
+    </div>
+    <div class="col-auto"><button class="btn btn-secondary" type="submit">Filter</button></div>
+</form>
+<table class="table table-sm table-striped">
+    <thead><tr><th>Employee</th><th>Item</th><th class="money">Amount</th><th>Reason</th><th>Created</th><th>Status</th><th></th></tr></thead>
+    <tbody>
+    @foreach (var a in Model.Result.Items)
+    {
+        <tr>
+            <td>@(Model.EmployeeNames.TryGetValue(a.EmployeeId, out var e) ? e : Fmt.Short(a.EmployeeId))</td>
+            <td>@(Model.ItemNames.TryGetValue(a.ItemDefinitionId, out var i) ? i : Fmt.Short(a.ItemDefinitionId))</td>
+            <td class="money">@Fmt.Money(a.Amount)</td><td>@a.Reason</td><td>@Fmt.DateTime(a.CreatedAtUtc)</td>
+            <td>@(a.IsCancelled ? "Cancelled" : "Active")</td>
+            <td class="text-end">
+                @if (Model.CanManage && !a.IsCancelled)
+                {
+                    <a class="btn btn-sm btn-outline-secondary" asp-page="Index" asp-route-edit="@a.Id" asp-route-periodId="@Model.PeriodId">Edit</a>
+                    <form method="post" asp-page-handler="Delete" asp-route-id="@a.Id" asp-route-periodId="@Model.PeriodId" class="d-inline">
+                        <button class="btn btn-sm btn-outline-danger" type="submit" data-confirm="Cancel this adjustment?">Cancel</button>
+                    </form>
+                }
+            </td>
+        </tr>
+    }
+    </tbody>
+</table>
+<partial name="_Pager" model="new PagerModel(Model.Result.Page, Model.Result.PageSize, Model.Result.TotalCount)" />
+@if (Model.CanManage)
+{
+    <div class="card form-inline-card">
+        <div class="card-header">@(Model.Edit is null ? "New adjustment" : "Edit adjustment")</div>
+        <div class="card-body">
+            <form method="post" asp-page-handler="Save" asp-route-edit="@Model.Edit" asp-route-periodId="@Model.PeriodId">
+                <div asp-validation-summary="All" class="text-danger"></div>
+                <div class="row g-3 mb-3">
+                    <div class="col-md-4"><label asp-for="Input.EmployeeId" class="form-label">Employee</label><select asp-for="Input.EmployeeId" asp-items="Model.Employees" class="form-select"><option value="">Select…</option></select></div>
+                    <div class="col-md-4"><label asp-for="Input.PayrollPeriodId" class="form-label">Period</label><select asp-for="Input.PayrollPeriodId" asp-items="Model.Periods" class="form-select"><option value="">Select…</option></select></div>
+                    <div class="col-md-4"><label asp-for="Input.ItemDefinitionId" class="form-label">Payroll item</label><select asp-for="Input.ItemDefinitionId" asp-items="Model.Items" class="form-select"><option value="">Select…</option></select></div>
+                    <div class="col-md-3"><label asp-for="Input.Amount" class="form-label"></label><input asp-for="Input.Amount" type="text" inputmode="decimal" class="form-control" /></div>
+                    <div class="col-md-9"><label asp-for="Input.Reason" class="form-label"></label><input asp-for="Input.Reason" class="form-control" /></div>
+                </div>
+                <button class="btn btn-primary" type="submit">Save</button>
+                @if (Model.Edit is not null) { <a class="btn btn-link" asp-page="Index" asp-route-periodId="@Model.PeriodId">Cancel</a> }
+            </form>
+        </div>
+    </div>
+}

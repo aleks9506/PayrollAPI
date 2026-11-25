@@ -1,0 +1,49 @@
+@page
+@model Payroll.Web.Pages.Runs.IndexModel
+@{
+    ViewData["Title"] = "Payroll runs";
+}
+<h1 class="h3 mb-3">Payroll runs</h1>
+<form method="get" class="row g-2 mb-3">
+    <div class="col-md-3">
+        <select name="status" asp-items="Html.GetEnumSelectList<PayrollRunStatus>()" class="form-select"><option value="">All statuses</option></select>
+    </div>
+    <div class="col-md-4">
+        <select name="periodId" class="form-select">
+            <option value="">All periods</option>
+            @foreach (var p in Model.Periods) { <option value="@p.Value" selected="@(Model.PeriodId?.ToString() == p.Value)">@p.Text</option> }
+        </select>
+    </div>
+    <div class="col-auto"><button class="btn btn-secondary" type="submit">Filter</button></div>
+</form>
+<table class="table table-sm table-striped">
+    <thead><tr><th>Period</th><th>Run #</th><th>Status</th><th>Created</th><th>Calculated</th><th>Approved</th><th>Closed</th><th></th></tr></thead>
+    <tbody>
+    @foreach (var r in Model.Result.Items)
+    {
+        <tr>
+            <td>@(Model.PeriodMap.TryGetValue(r.PayrollPeriodId, out var p) ? $"{Fmt.Date(p.StartDate)} → {Fmt.Date(p.EndDate)}" : Fmt.Short(r.PayrollPeriodId))</td>
+            <td>@r.RunNumber</td>
+            <td><span class="badge @Fmt.Badge(r.Status)">@r.Status</span></td>
+            <td>@Fmt.DateTime(r.CreatedAtUtc)</td><td>@Fmt.DateTime(r.CalculatedAtUtc)</td><td>@Fmt.DateTime(r.ApprovedAtUtc)</td><td>@Fmt.DateTime(r.ClosedAtUtc)</td>
+            <td class="text-end"><a class="btn btn-sm btn-outline-primary" asp-page="Details" asp-route-id="@r.Id">Open</a></td>
+        </tr>
+    }
+    </tbody>
+</table>
+<partial name="_Pager" model="new PagerModel(Model.Result.Page, Model.Result.PageSize, Model.Result.TotalCount)" />
+@if (Model.CanCreate)
+{
+    <div class="card form-inline-card">
+        <div class="card-header">New payroll run</div>
+        <div class="card-body">
+            <form method="post" asp-page-handler="Create">
+                <div asp-validation-summary="All" class="text-danger"></div>
+                <div class="row g-3 mb-3">
+                    <div class="col-md-5"><label asp-for="NewPeriodId" class="form-label">Payroll period</label><select asp-for="NewPeriodId" asp-items="Model.Periods" class="form-select"><option value="">Select…</option></select></div>
+                </div>
+                <button class="btn btn-primary" type="submit">Create run</button>
+            </form>
+        </div>
+    </div>
+}

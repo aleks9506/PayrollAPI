@@ -1,0 +1,47 @@
+@page
+@model Payroll.Web.Pages.Representatives.IndexModel
+@{
+    ViewData["Title"] = "Representatives";
+}
+<h1 class="h3 mb-3">Representatives</h1>
+<table class="table table-sm table-striped">
+    <thead><tr><th>Name</th><th>Code</th><th>Team</th><th>Status</th><th></th></tr></thead>
+    <tbody>
+    @foreach (var r in Model.Result.Items)
+    {
+        <tr>
+            <td>@r.Name</td><td>@(r.Code ?? "—")</td>
+            <td>@(r.TeamId is { } t && Model.TeamNames.TryGetValue(t, out var n) ? n : "—")</td>
+            <td>@(r.IsActive ? "Active" : "Inactive")</td>
+            <td class="text-end">
+                @if (Model.CanManage)
+                {
+                    <a class="btn btn-sm btn-outline-secondary" asp-page="Index" asp-route-edit="@r.Id">Edit</a>
+                    <form method="post" asp-page-handler="Delete" asp-route-id="@r.Id" class="d-inline">
+                        <button class="btn btn-sm btn-outline-danger" type="submit" data-confirm="Deactivate representative @r.Name?">Deactivate</button>
+                    </form>
+                }
+            </td>
+        </tr>
+    }
+    </tbody>
+</table>
+<partial name="_Pager" model="new PagerModel(Model.Result.Page, Model.Result.PageSize, Model.Result.TotalCount)" />
+@if (Model.CanManage)
+{
+    <div class="card form-inline-card">
+        <div class="card-header">@(Model.Edit is null ? "New representative" : "Edit representative")</div>
+        <div class="card-body">
+            <form method="post" asp-page-handler="Save" asp-route-edit="@Model.Edit">
+                <div asp-validation-summary="All" class="text-danger"></div>
+                <div class="row g-3 mb-3">
+                    <div class="col-md-5"><label asp-for="Input.Name" class="form-label"></label><input asp-for="Input.Name" class="form-control" /></div>
+                    <div class="col-md-3"><label asp-for="Input.Code" class="form-label"></label><input asp-for="Input.Code" class="form-control" /></div>
+                    <div class="col-md-4"><label asp-for="Input.TeamId" class="form-label">Team</label><select asp-for="Input.TeamId" asp-items="Model.Teams" class="form-select"><option value="">—</option></select></div>
+                </div>
+                <button class="btn btn-primary" type="submit">Save</button>
+                @if (Model.Edit is not null) { <a class="btn btn-link" asp-page="Index">Cancel</a> }
+            </form>
+        </div>
+    </div>
+}

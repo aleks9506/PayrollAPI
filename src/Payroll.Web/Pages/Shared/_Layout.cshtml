@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@(ViewData["Title"] ?? "Payroll") · Payroll</title>
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="~/css/site.css" />
+</head>
+<body>
+@{
+    var company = Me.Company;
+    bool Show(params CompanyRole[] roles) => Me.IsAuthenticated && Me.IsInRole(roles);
+}
+<header>
+    <nav class="navbar navbar-expand-lg navbar-dark bg-dark">
+        <div class="container-fluid">
+            <a class="navbar-brand" asp-page="/Index">Payroll</a>
+            @if (Me.IsAuthenticated)
+            {
+                <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#nav" aria-controls="nav" aria-expanded="false" aria-label="Toggle navigation">
+                    <span class="navbar-toggler-icon"></span>
+                </button>
+                <div class="collapse navbar-collapse" id="nav">
+                    <ul class="navbar-nav me-auto">
+                        @if (company is not null)
+                        {
+                            @if (Show(RoleSets.Staff))
+                            {
+                                <li class="nav-item"><a class="nav-link" asp-page="/Index">Dashboard</a></li>
+                                <li class="nav-item"><a class="nav-link" asp-page="/Employees/Index">Employees</a></li>
+                                <li class="nav-item dropdown">
+                                    <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown">Organization</a>
+                                    <ul class="dropdown-menu">
+                                        <li><a class="dropdown-item" asp-page="/Teams/Index">Teams</a></li>
+                                        <li><a class="dropdown-item" asp-page="/Representatives/Index">Representatives</a></li>
+                                    </ul>
+                                </li>
+                                <li class="nav-item dropdown">
+                                    <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown">Configuration</a>
+                                    <ul class="dropdown-menu">
+                                        <li><a class="dropdown-item" asp-page="/PaySchedules/Index">Pay schedules</a></li>
+                                        <li><a class="dropdown-item" asp-page="/PayItems/Index">Payroll items</a></li>
+                                        <li><a class="dropdown-item" asp-page="/PayRules/Index">Payroll rules</a></li>
+                                        <li><a class="dropdown-item" asp-page="/ExchangeRates/Index">Exchange rates</a></li>
+                                    </ul>
+                                </li>
+                                <li class="nav-item dropdown">
+                                    <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown">Payroll</a>
+                                    <ul class="dropdown-menu">
+                                        <li><a class="dropdown-item" asp-page="/Periods/Index">Periods</a></li>
+                                        <li><a class="dropdown-item" asp-page="/Runs/Index">Runs</a></li>
+                                        <li><a class="dropdown-item" asp-page="/Adjustments/Index">Adjustments</a></li>
+                                        @if (Show(RoleSets.Approvers))
+                                        {
+                                            <li><a class="dropdown-item" asp-page="/Approvals/Index">Approval queue</a></li>
+                                        }
+                                    </ul>
+                                </li>
+                                <li class="nav-item dropdown">
+                                    <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown">Reports</a>
+                                    <ul class="dropdown-menu">
+                                        <li><a class="dropdown-item" asp-page="/Reports/Costs">Payroll costs</a></li>
+                                        <li><a class="dropdown-item" asp-page="/Reports/ByRepresentative">By representative</a></li>
+                                        @if (Show(RoleSets.Administrators))
+                                        {
+                                            <li><a class="dropdown-item" asp-page="/Audit/Index">Audit events</a></li>
+                                        }
+                                    </ul>
+                                </li>
+                            }
+                            <li class="nav-item dropdown">
+                                <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown">Employee services</a>
+                                <ul class="dropdown-menu">
+                                    <li><a class="dropdown-item" asp-page="/Vacation/Index">Vacation</a></li>
+                                    <li><a class="dropdown-item" asp-page="/PayStubs/Index">Pay stubs</a></li>
+                                </ul>
+                            </li>
+                            @if (Show(RoleSets.Administrators))
+                            {
+                                <li class="nav-item"><a class="nav-link" asp-page="/Companies/Members">Members</a></li>
+                            }
+                        }
+                        <li class="nav-item"><a class="nav-link" asp-page="/Companies/Index">Companies</a></li>
+                    </ul>
+                    <div class="navbar-text me-3">
+                        @if (company is not null)
+                        {
+                            <a class="text-decoration-none" asp-page="/Companies/Select" title="Switch company">@company.Name · @company.Role</a>
+                        }
+                        else
+                        {
+                            <a class="text-decoration-none" asp-page="/Companies/Select">Select company</a>
+                        }
+                    </div>
+                    <span class="navbar-text me-3">@Me.DisplayName</span>
+                    <form method="post" asp-page="/Account/Logout" class="d-inline">
+                        <button class="btn btn-outline-light btn-sm" type="submit">Sign out</button>
+                    </form>
+                </div>
+            }
+        </div>
+    </nav>
+</header>
+<main class="container-fluid py-4">
+    <partial name="_Flash" />
+    @RenderBody()
+</main>
+<script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+<script src="~/js/site.js"></script>
+@await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

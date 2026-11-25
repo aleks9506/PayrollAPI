@@ -1,0 +1,101 @@
+@page "{id:guid}"
+@model Payroll.Web.Pages.Runs.DetailsModel
+@{
+    ViewData["Title"] = $"Payroll run #{Model.Run.RunNumber}";
+}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="h3 mb-0">Payroll run #@Model.Run.RunNumber <span class="badge @Fmt.Badge(Model.Run.Status)">@Model.Run.Status</span></h1>
+    <a class="btn btn-link" asp-page="Index">Back to runs</a>
+</div>
+
+<dl class="row">
+    <dt class="col-sm-3">Period</dt><dd class="col-sm-9">@(Model.Period is null ? "—" : $"{Fmt.Date(Model.Period.StartDate)} → {Fmt.Date(Model.Period.EndDate)} (pay date {Fmt.Date(Model.Period.PayDate)})")</dd>
+    <dt class="col-sm-3">Created</dt><dd class="col-sm-9">@Fmt.DateTime(Model.Run.CreatedAtUtc)</dd>
+    <dt class="col-sm-3">Calculated</dt><dd class="col-sm-9">@Fmt.DateTime(Model.Run.CalculatedAtUtc)</dd>
+    <dt class="col-sm-3">Approved</dt><dd class="col-sm-9">@Fmt.DateTime(Model.Run.ApprovedAtUtc)</dd>
+    <dt class="col-sm-3">Closed</dt><dd class="col-sm-9">@Fmt.DateTime(Model.Run.ClosedAtUtc)</dd>
+    <dt class="col-sm-3">USD rate snapshot</dt><dd class="col-sm-9">@(Model.Run.UsdExchangeRate is { } r ? $"{r:0.########} (rate date {Fmt.Date(Model.Run.UsdExchangeRateDate)})" : "—")</dd>
+</dl>
+
+@if (Model.HasActions)
+{
+    <div class="card mb-4">
+        <div class="card-header">Actions</div>
+        <div class="card-body">
+            <form method="post">
+                @if (Model.CanApproveOrReject || Model.CanCancel || Model.CanReopenNow)
+                {
+                    <div class="mb-3">
+                        <label asp-for="Comment" class="form-label">Comment (optional)</label>
+                        <input asp-for="Comment" class="form-control" maxlength="1000" />
+                    </div>
+                }
+                <div class="d-flex flex-wrap gap-2">
+                    @if (Model.CanCalculate) { <button class="btn btn-outline-primary" type="submit" asp-page-handler="Calculate">Calculate</button> }
+                    @if (Model.CanSubmit) { <button class="btn btn-primary" type="submit" asp-page-handler="Submit" data-confirm="Submit this run for approval?">Submit for approval</button> }
+                    @if (Model.CanApproveOrReject)
+                    {
+                        <button class="btn btn-success" type="submit" asp-page-handler="Approve" data-confirm="Approve this payroll run?">Approve</button>
+                        <button class="btn btn-warning" type="submit" asp-page-handler="Reject" data-confirm="Reject this payroll run?">Reject</button>
+                    }
+                    @if (Model.CanClose) { <button class="btn btn-dark" type="submit" asp-page-handler="Close" data-confirm="Close this run? Closed runs are immutable.">Close</button> }
+                    @if (Model.CanReopenNow) { <button class="btn btn-outline-secondary" type="submit" asp-page-handler="Reopen" data-confirm="Reopen this run as a draft? Existing approvals are retained in history.">Reopen</button> }
+                    @if (Model.CanCancel) { <button class="btn btn-outline-danger" type="submit" asp-page-handler="Cancel" data-confirm="Cancel this payroll run?">Cancel run</button> }
+                </div>
+            </form>
+        </div>
+    </div>
+}
+
+<h2 class="h5">Calculated lines</h2>
+<p class="text-muted small">All amounts are supplied by the API; this page does not calculate payroll. Totals below are sums of the lines on this page only.</p>
+@if (Model.Lines.Items.Count == 0)
+{
+    <p class="text-muted">No lines. Calculate the run to generate them.</p>
+}
+else
+{
+    <table class="table table-sm table-striped">
+        <thead><tr><th>Employee</th><th>Item</th><th>Category</th><th class="money">Quantity</th><th class="money">Rate</th><th class="money">Basis</th><th class="money">Amount</th><th>Cur.</th></tr></thead>
+        <tbody>
+        @foreach (var l in Model.Lines.Items)
+        {
+            <tr>
+                <td>@(Model.EmployeeNames.TryGetValue(l.EmployeeId, out var e) ? e : Fmt.Short(l.EmployeeId))</td>
+                <td>@(Model.ItemNames.TryGetValue(l.ItemDefinitionId, out var i) ? i : Fmt.Short(l.ItemDefinitionId))</td>
+                <td>@l.Category</td>
+                <td class="money">@(l.Quantity is { } q ? Fmt.Number(q) : "—")</td>
+                <td class="money">@(l.Rate is { } rt ? Fmt.Number(rt) : "—")</td>
+                <td class="money">@Fmt.Money(l.CalculationBasis)</td>
+                <td class="money">@Fmt.Money(l.Amount)</td>
+                <td>@l.Currency</td>
+            </tr>
+        }
+        </tbody>
+        <tfoot>
+        @foreach (var t in Model.Totals)
+        {
+            <tr class="table-light"><th colspan="6">Total @t.Category</th><th class="money">@Fmt.Money(t.Total)</th><th>@t.Currency</th></tr>
+        }
+        </tfoot>
+    </table>
+    <partial name="_Pager" model="new PagerModel(Model.Lines.Page, Model.Lines.PageSize, Model.Lines.TotalCount)" />
+}
+
+<h2 class="h5 mt-4">Approval history</h2>
+@if (Model.Approvals.Count == 0)
+{
+    <p class="text-muted">No approval decisions yet.</p>
+}
+else
+{
+    <table class="table table-sm">
+        <thead><tr><th>When</th><th>Approver</th><th>Decision</th><th>Comment</th></tr></thead>
+        <tbody>
+        @foreach (var a in Model.Approvals)
+        {
+            <tr><td>@Fmt.DateTime(a.DecidedAtUtc)</td><td>@Fmt.Short(a.ApproverUserId)</td><td>@a.Decision</td><td>@(a.Comment ?? "—")</td></tr>
+        }
+        </tbody>
+    </table>
+}

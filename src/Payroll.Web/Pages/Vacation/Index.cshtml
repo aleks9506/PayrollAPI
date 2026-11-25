@@ -1,0 +1,79 @@
+@page
+@model Payroll.Web.Pages.Vacation.IndexModel
+@{
+    ViewData["Title"] = "Vacation";
+}
+<h1 class="h3 mb-3">Vacation</h1>
+@if (Model.IsStaff)
+{
+    <form method="get" class="row g-2 mb-3">
+        <div class="col-md-4">
+            <select name="employeeId" class="form-select">
+                <option value="">Select employee…</option>
+                @foreach (var e in Model.Employees) { <option value="@e.Value" selected="@(Model.EmployeeId?.ToString() == e.Value)">@e.Text</option> }
+            </select>
+        </div>
+        <div class="col-auto"><button class="btn btn-secondary" type="submit">Show</button></div>
+    </form>
+}
+
+@if (Model.EmployeeId is null)
+{
+    <p class="text-muted">@(Model.IsStaff ? "Select an employee to see their vacation balance." : "Open this page from your employee profile link to see your vacation balance.")</p>
+}
+else if (Model.Balance is { } b)
+{
+    <dl class="row">
+        <dt class="col-sm-3">As of</dt><dd class="col-sm-9">@Fmt.Date(b.AsOfDate)</dd>
+        <dt class="col-sm-3">Accrued days</dt><dd class="col-sm-9">@Fmt.Number(b.AccruedDays)</dd>
+        <dt class="col-sm-3">Used days</dt><dd class="col-sm-9">@Fmt.Number(b.UsedDays)</dd>
+        <dt class="col-sm-3">Available days</dt><dd class="col-sm-9">@Fmt.Number(b.AvailableDays)</dd>
+    </dl>
+
+    <h2 class="h5">Transactions</h2>
+    <table class="table table-sm table-striped">
+        <thead><tr><th>Date</th><th>Type</th><th class="money">Days</th><th>Reason</th></tr></thead>
+        <tbody>
+        @foreach (var t in Model.Transactions.Items)
+        {
+            <tr><td>@Fmt.Date(t.Date)</td><td>@t.Type</td><td class="money">@Fmt.Number(t.Days)</td><td>@(t.Reason ?? "—")</td></tr>
+        }
+        </tbody>
+    </table>
+    <partial name="_Pager" model="new PagerModel(Model.Transactions.Page, Model.Transactions.PageSize, Model.Transactions.TotalCount)" />
+
+    @if (Model.CanWrite)
+    {
+        <div asp-validation-summary="All" class="text-danger"></div>
+        <div class="row g-3">
+            <div class="col-lg-4">
+                <div class="card"><div class="card-header">Record usage</div><div class="card-body">
+                    <form method="post" asp-page-handler="Usage" asp-route-employeeId="@Model.EmployeeId">
+                        <div class="mb-2"><label asp-for="Usage.Days" class="form-label">Days</label><input asp-for="Usage.Days" type="text" inputmode="decimal" class="form-control" /></div>
+                        <div class="mb-2"><label asp-for="Usage.Date" class="form-label">Date</label><input asp-for="Usage.Date" type="date" class="form-control" /></div>
+                        <div class="mb-3"><label asp-for="Usage.Reason" class="form-label">Reason</label><input asp-for="Usage.Reason" class="form-control" /></div>
+                        <button class="btn btn-primary" type="submit" data-confirm="Record this vacation usage?">Record</button>
+                    </form>
+                </div></div>
+            </div>
+            <div class="col-lg-4">
+                <div class="card"><div class="card-header">Adjustment</div><div class="card-body">
+                    <form method="post" asp-page-handler="Adjust" asp-route-employeeId="@Model.EmployeeId">
+                        <div class="mb-2"><label asp-for="Adjustment.Days" class="form-label">Days (+/−)</label><input asp-for="Adjustment.Days" type="text" inputmode="decimal" class="form-control" /></div>
+                        <div class="mb-2"><label asp-for="Adjustment.Date" class="form-label">Date</label><input asp-for="Adjustment.Date" type="date" class="form-control" /></div>
+                        <div class="mb-3"><label asp-for="Adjustment.Reason" class="form-label">Reason</label><input asp-for="Adjustment.Reason" class="form-control" /></div>
+                        <button class="btn btn-primary" type="submit" data-confirm="Record this vacation adjustment?">Adjust</button>
+                    </form>
+                </div></div>
+            </div>
+            <div class="col-lg-4">
+                <div class="card"><div class="card-header">Accrue</div><div class="card-body">
+                    <form method="post" asp-page-handler="Accrue" asp-route-employeeId="@Model.EmployeeId">
+                        <div class="mb-3"><label asp-for="AccrueAsOf" class="form-label">As of date</label><input asp-for="AccrueAsOf" type="date" class="form-control" /></div>
+                        <button class="btn btn-primary" type="submit" data-confirm="Accrue vacation as of this date? Accrual rules come from the API.">Accrue</button>
+                    </form>
+                </div></div>
+            </div>
+        </div>
+    }
+}

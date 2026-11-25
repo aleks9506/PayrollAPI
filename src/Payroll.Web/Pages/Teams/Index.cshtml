@@ -1,0 +1,41 @@
+@page
+@model Payroll.Web.Pages.Teams.IndexModel
+@{
+    ViewData["Title"] = "Teams";
+}
+<h1 class="h3 mb-3">Teams</h1>
+<table class="table table-sm table-striped">
+    <thead><tr><th>Name</th><th>Status</th><th></th></tr></thead>
+    <tbody>
+    @foreach (var t in Model.Result.Items)
+    {
+        <tr>
+            <td>@t.Name</td><td>@(t.IsActive ? "Active" : "Inactive")</td>
+            <td class="text-end">
+                @if (Model.CanManage)
+                {
+                    <a class="btn btn-sm btn-outline-secondary" asp-page="Index" asp-route-edit="@t.Id">Edit</a>
+                    <form method="post" asp-page-handler="Delete" asp-route-id="@t.Id" class="d-inline">
+                        <button class="btn btn-sm btn-outline-danger" type="submit" data-confirm="Deactivate team @t.Name?">Deactivate</button>
+                    </form>
+                }
+            </td>
+        </tr>
+    }
+    </tbody>
+</table>
+<partial name="_Pager" model="new PagerModel(Model.Result.Page, Model.Result.PageSize, Model.Result.TotalCount)" />
+@if (Model.CanManage)
+{
+    <div class="card form-inline-card">
+        <div class="card-header">@(Model.Edit is null ? "New team" : "Edit team")</div>
+        <div class="card-body">
+            <form method="post" asp-page-handler="Save" asp-route-edit="@Model.Edit">
+                <div asp-validation-summary="All" class="text-danger"></div>
+                <div class="mb-3"><label asp-for="Input.Name" class="form-label"></label><input asp-for="Input.Name" class="form-control" /></div>
+                <button class="btn btn-primary" type="submit">Save</button>
+                @if (Model.Edit is not null) { <a class="btn btn-link" asp-page="Index">Cancel</a> }
+            </form>
+        </div>
+    </div>
+}

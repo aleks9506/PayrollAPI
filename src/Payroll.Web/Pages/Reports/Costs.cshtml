@@ -1,0 +1,24 @@
+@page
+@model Payroll.Web.Pages.Reports.CostsModel
+@{
+    ViewData["Title"] = "Payroll cost report";
+}
+<h1 class="h3 mb-3">Payroll cost report</h1>
+<partial name="_ReportFilter" model="new ReportFilterModel(Model.Periods, Model.PeriodId, Model.Currency)" />
+<div asp-validation-summary="All" class="text-danger"></div>
+@if (Model.Report is { } r)
+{
+    <p class="text-muted">Approved and closed runs only. Currency: @r.Currency.</p>
+    <table class="table table-sm w-auto">
+        <tbody>
+            <tr><th>Gross earnings</th><td class="money">@Fmt.Money(r.GrossEarnings)</td></tr>
+            <tr><th>Employee deductions</th><td class="money">@Fmt.Money(r.EmployeeDeductions)</td></tr>
+            <tr><th>Net pay</th><td class="money">@Fmt.Money(r.NetPay)</td></tr>
+            <tr><th>Employer contributions</th><td class="money">@Fmt.Money(r.EmployerContributions)</td></tr>
+            <tr><th>Statutory benefits</th><td class="money">@Fmt.Money(r.StatutoryBenefits)</td></tr>
+            <tr class="table-light"><th>Total payroll cost</th><td class="money">@Fmt.Money(r.TotalPayrollCost)</td></tr>
+        </tbody>
+    </table>
+    <partial name="_AppliedRates" model="r.AppliedRates" />
+    <a class="btn btn-outline-secondary" asp-page-handler="Export" asp-route-periodId="@Model.PeriodId" asp-route-currency="@Model.Currency">Export CSV</a>
+}

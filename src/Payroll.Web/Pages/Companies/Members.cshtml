@@ -1,0 +1,55 @@
+@page
+@model Payroll.Web.Pages.Companies.MembersModel
+@using Microsoft.AspNetCore.Mvc.Rendering
+@{
+    ViewData["Title"] = "Members";
+    var roles = Html.GetEnumSelectList<CompanyRole>();
+}
+<h1 class="h3 mb-3">Members and roles — @Me.Company?.Name</h1>
+<table class="table table-sm align-middle">
+    <thead><tr><th>User ID</th><th>Role</th><th>Active</th><th></th></tr></thead>
+    <tbody>
+    @foreach (var m in Model.Result.Items)
+    {
+        <tr>
+            <td><code>@m.UserId</code></td>
+            <td colspan="2">
+                <form method="post" asp-page-handler="Update" class="d-flex gap-2 align-items-center">
+                    <input type="hidden" name="userId" value="@m.UserId" />
+                    <select name="role" class="form-select form-select-sm w-auto">
+                        @foreach (var r in Enum.GetValues<CompanyRole>())
+                        {
+                            <option value="@r" selected="@(r == m.Role)">@r</option>
+                        }
+                    </select>
+                    <div class="form-check"><input class="form-check-input" type="checkbox" name="isActive" value="true" checked="@m.IsActive" /><label class="form-check-label">Active</label></div>
+                    <input type="hidden" name="isActive" value="false" />
+                    <button class="btn btn-sm btn-outline-primary" type="submit">Save</button>
+                </form>
+            </td>
+            <td>
+                <form method="post" asp-page-handler="Remove">
+                    <input type="hidden" name="userId" value="@m.UserId" />
+                    <button class="btn btn-sm btn-outline-danger" type="submit" data-confirm="Remove this member from the company?">Remove</button>
+                </form>
+            </td>
+        </tr>
+    }
+    </tbody>
+</table>
+<partial name="_Pager" model="new PagerModel(Model.Result.Page, Model.Result.PageSize, Model.Result.TotalCount)" />
+<p class="text-muted small">The API returns membership user IDs only; names are not available.</p>
+
+<div class="card form-inline-card mt-3">
+    <div class="card-header">Add member</div>
+    <div class="card-body">
+        <form method="post" asp-page-handler="Add">
+            <div asp-validation-summary="All" class="text-danger"></div>
+            <div class="row g-3 mb-3">
+                <div class="col-md-6"><label asp-for="Input.Email" class="form-label"></label><input asp-for="Input.Email" class="form-control" /><span asp-validation-for="Input.Email" class="text-danger"></span></div>
+                <div class="col-md-4"><label asp-for="Input.Role" class="form-label"></label><select asp-for="Input.Role" asp-items="roles" class="form-select"></select></div>
+            </div>
+            <button class="btn btn-primary" type="submit">Add</button>
+        </form>
+    </div>
+</div>

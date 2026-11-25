@@ -1,0 +1,9 @@
+@page
+@model Payroll.Web.Pages.ErrorModel
+@{
+    ViewData["Title"] = "Error";
+}
+<h1 class="h3 text-danger">Something went wrong</h1>
+<p>@(Model.Error ?? "The request could not be completed.")</p>
+<p class="text-muted small">Reference: @Model.RequestId</p>
+<a class="btn btn-secondary" asp-page="/Index">Back to dashboard</a>

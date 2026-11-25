@@ -1,0 +1,59 @@
+@page
+@model Payroll.Web.Pages.PayStubs.IndexModel
+@{
+    ViewData["Title"] = "Pay stubs";
+}
+<h1 class="h3 mb-3">Pay stubs</h1>
+@if (Model.IsStaff)
+{
+    <form method="get" class="row g-2 mb-3">
+        <div class="col-md-4">
+            <select name="employeeId" class="form-select">
+                <option value="">Select employee…</option>
+                @foreach (var e in Model.Employees) { <option value="@e.Value" selected="@(Model.EmployeeId?.ToString() == e.Value)">@e.Text</option> }
+            </select>
+        </div>
+        <div class="col-auto"><button class="btn btn-secondary" type="submit">Show</button></div>
+    </form>
+}
+
+<div asp-validation-summary="All" class="text-danger"></div>
+@if (Model.EmployeeId is null)
+{
+    <p class="text-muted">@(Model.IsStaff ? "Select an employee to list their pay stubs." : "Open this page from your employee profile link to see your pay stubs.")</p>
+}
+else
+{
+    <table class="table table-sm table-striped">
+        <thead><tr><th>Generated</th><th>Run</th><th></th></tr></thead>
+        <tbody>
+        @foreach (var s in Model.Result.Items)
+        {
+            <tr>
+                <td>@Fmt.DateTime(s.GeneratedAtUtc)</td>
+                <td>@Fmt.Short(s.PayrollRunId)</td>
+                <td class="text-end">
+                    <a class="btn btn-sm btn-outline-primary" asp-page="Details" asp-route-id="@s.Id" asp-route-employeeId="@Model.EmployeeId">Details</a>
+                    <a class="btn btn-sm btn-outline-secondary" asp-page-handler="Download" asp-route-id="@s.Id">Download</a>
+                </td>
+            </tr>
+        }
+        </tbody>
+    </table>
+    <partial name="_Pager" model="new PagerModel(Model.Result.Page, Model.Result.PageSize, Model.Result.TotalCount)" />
+
+    @if (Model.CanGenerate)
+    {
+        <div class="card form-inline-card">
+            <div class="card-header">Generate pay stub</div>
+            <div class="card-body">
+                <form method="post" asp-page-handler="Generate" asp-route-employeeId="@Model.EmployeeId">
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-6"><label asp-for="RunId" class="form-label">Approved or closed payroll run</label><select asp-for="RunId" asp-items="Model.Runs" class="form-select"><option value="">Select…</option></select></div>
+                    </div>
+                    <button class="btn btn-primary" type="submit">Generate</button>
+                </form>
+            </div>
+        </div>
+    }
+}

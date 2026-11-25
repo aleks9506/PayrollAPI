@@ -1,0 +1,38 @@
+@page
+@model Payroll.Web.Pages.Approvals.IndexModel
+@{
+    ViewData["Title"] = "Approval queue";
+}
+<h1 class="h3 mb-3">Approval queue</h1>
+<p class="text-muted">Payroll runs awaiting a decision. Open a run to review its calculated lines before deciding.</p>
+@if (Model.Result.Items.Count == 0)
+{
+    <p class="text-muted">Nothing is waiting for approval.</p>
+}
+else
+{
+    <form method="post">
+        <div class="mb-3 col-md-6">
+            <label asp-for="Comment" class="form-label">Comment for the next decision (optional)</label>
+            <input asp-for="Comment" class="form-control" maxlength="1000" />
+        </div>
+        <table class="table table-sm table-striped">
+            <thead><tr><th>Period</th><th>Run #</th><th>Calculated</th><th></th></tr></thead>
+            <tbody>
+            @foreach (var r in Model.Result.Items)
+            {
+                <tr>
+                    <td>@(Model.PeriodMap.TryGetValue(r.PayrollPeriodId, out var p) ? $"{Fmt.Date(p.StartDate)} → {Fmt.Date(p.EndDate)}" : Fmt.Short(r.PayrollPeriodId))</td>
+                    <td>@r.RunNumber</td><td>@Fmt.DateTime(r.CalculatedAtUtc)</td>
+                    <td class="text-end">
+                        <a class="btn btn-sm btn-outline-primary" asp-page="/Runs/Details" asp-route-id="@r.Id">Review</a>
+                        <button class="btn btn-sm btn-success" type="submit" asp-page-handler="Approve" asp-route-id="@r.Id" data-confirm="Approve this payroll run?">Approve</button>
+                        <button class="btn btn-sm btn-warning" type="submit" asp-page-handler="Reject" asp-route-id="@r.Id" data-confirm="Reject this payroll run?">Reject</button>
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </form>
+    <partial name="_Pager" model="new PagerModel(Model.Result.Page, Model.Result.PageSize, Model.Result.TotalCount)" />
+}

@@ -1,0 +1,48 @@
+@page
+@model Payroll.Web.Pages.Periods.IndexModel
+@{
+    ViewData["Title"] = "Payroll periods";
+}
+<h1 class="h3 mb-3">Payroll periods</h1>
+<table class="table table-sm table-striped">
+    <thead><tr><th>Schedule</th><th>Start</th><th>End</th><th>Pay date</th><th>Status</th><th></th></tr></thead>
+    <tbody>
+    @foreach (var p in Model.Result.Items)
+    {
+        <tr>
+            <td>@(Model.ScheduleNames.TryGetValue(p.PayScheduleId, out var n) ? n : Fmt.Short(p.PayScheduleId))</td>
+            <td>@Fmt.Date(p.StartDate)</td><td>@Fmt.Date(p.EndDate)</td><td>@Fmt.Date(p.PayDate)</td><td>@p.Status</td>
+            <td class="text-end">
+                <a class="btn btn-sm btn-outline-primary" asp-page="/Runs/Index" asp-route-periodId="@p.Id">Runs</a>
+                @if (Model.CanManage)
+                {
+                    <a class="btn btn-sm btn-outline-secondary" asp-page="Index" asp-route-edit="@p.Id">Edit</a>
+                    <form method="post" asp-page-handler="Delete" asp-route-id="@p.Id" class="d-inline">
+                        <button class="btn btn-sm btn-outline-danger" type="submit" data-confirm="Cancel this payroll period?">Cancel</button>
+                    </form>
+                }
+            </td>
+        </tr>
+    }
+    </tbody>
+</table>
+<partial name="_Pager" model="new PagerModel(Model.Result.Page, Model.Result.PageSize, Model.Result.TotalCount)" />
+@if (Model.CanManage)
+{
+    <div class="card form-inline-card">
+        <div class="card-header">@(Model.Edit is null ? "New payroll period" : "Edit payroll period")</div>
+        <div class="card-body">
+            <form method="post" asp-page-handler="Save" asp-route-edit="@Model.Edit">
+                <div asp-validation-summary="All" class="text-danger"></div>
+                <div class="row g-3 mb-3">
+                    <div class="col-md-3"><label asp-for="Input.PayScheduleId" class="form-label">Pay schedule</label><select asp-for="Input.PayScheduleId" asp-items="Model.Schedules" class="form-select"><option value="">Select…</option></select></div>
+                    <div class="col-md-3"><label asp-for="Input.StartDate" class="form-label">Start</label><input asp-for="Input.StartDate" type="date" class="form-control" /></div>
+                    <div class="col-md-3"><label asp-for="Input.EndDate" class="form-label">End</label><input asp-for="Input.EndDate" type="date" class="form-control" /></div>
+                    <div class="col-md-3"><label asp-for="Input.PayDate" class="form-label">Pay date</label><input asp-for="Input.PayDate" type="date" class="form-control" /></div>
+                </div>
+                <button class="btn btn-primary" type="submit">Save</button>
+                @if (Model.Edit is not null) { <a class="btn btn-link" asp-page="Index">Cancel</a> }
+            </form>
+        </div>
+    </div>
+}

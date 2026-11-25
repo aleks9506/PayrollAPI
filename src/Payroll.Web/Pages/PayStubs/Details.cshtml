@@ -1,0 +1,14 @@
+@page "{id:guid}"
+@model Payroll.Web.Pages.PayStubs.DetailsModel
+@{
+    ViewData["Title"] = "Pay stub";
+}
+<h1 class="h3 mb-3">Pay stub</h1>
+<dl class="row">
+    <dt class="col-sm-3">Generated</dt><dd class="col-sm-9">@Fmt.DateTime(Model.Stub.GeneratedAtUtc)</dd>
+    <dt class="col-sm-3">Payroll run</dt><dd class="col-sm-9">@Fmt.Short(Model.Stub.PayrollRunId)</dd>
+    <dt class="col-sm-3">Employee</dt><dd class="col-sm-9">@Fmt.Short(Model.Stub.EmployeeId)</dd>
+</dl>
+<p class="text-muted">The pay stub contents are supplied by the API as a download; they are not rendered or stored by this site.</p>
+<a class="btn btn-primary" asp-page="Index" asp-page-handler="Download" asp-route-id="@Model.Stub.Id">Download</a>
+<a class="btn btn-link" asp-page="Index" asp-route-employeeId="@(Model.EmployeeId ?? Model.Stub.EmployeeId)">Back</a>

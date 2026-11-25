@@ -1,0 +1,26 @@
+@page
+@model Payroll.Web.Pages.Reports.ByRepresentativeModel
+@{
+    ViewData["Title"] = "Totals by representative";
+}
+<h1 class="h3 mb-3">Totals by representative</h1>
+<partial name="_ReportFilter" model="new ReportFilterModel(Model.Periods, Model.PeriodId, Model.Currency)" />
+<div asp-validation-summary="All" class="text-danger"></div>
+@if (Model.Report is { } r)
+{
+    <p class="text-muted">Approved and closed runs only. Currency: @r.Currency. Converted amounts use the exchange rates and dates listed below.</p>
+    <table class="table table-sm table-striped">
+        <thead><tr><th>Representative</th><th class="money">Gross</th><th class="money">Deductions</th><th class="money">Net pay</th><th class="money">Employer contrib.</th><th class="money">Statutory benefits</th><th class="money">Total cost</th></tr></thead>
+        <tbody>
+        @foreach (var i in r.Items)
+        {
+            <tr>
+                <td>@(i.RepresentativeName ?? "Unassigned")</td>
+                <td class="money">@Fmt.Money(i.GrossEarnings)</td><td class="money">@Fmt.Money(i.EmployeeDeductions)</td><td class="money">@Fmt.Money(i.NetPay)</td>
+                <td class="money">@Fmt.Money(i.EmployerContributions)</td><td class="money">@Fmt.Money(i.StatutoryBenefits)</td><td class="money">@Fmt.Money(i.TotalPayrollCost)</td>
+            </tr>
+        }
+        </tbody>
+    </table>
+    <partial name="_AppliedRates" model="r.AppliedRates" />
+}

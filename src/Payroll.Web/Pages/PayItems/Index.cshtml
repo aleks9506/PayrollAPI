@@ -1,0 +1,60 @@
+@page
+@model Payroll.Web.Pages.PayItems.IndexModel
+@{
+    ViewData["Title"] = "Payroll items";
+}
+<h1 class="h3 mb-3">Payroll items</h1>
+<table class="table table-sm table-striped">
+    <thead><tr><th>Code</th><th>Name</th><th>Category</th><th>Method</th><th>Payer</th><th>Taxable</th><th>Effective</th><th>Status</th><th></th></tr></thead>
+    <tbody>
+    @foreach (var i in Model.Result.Items)
+    {
+        <tr>
+            <td>@i.Code</td><td>@i.Name</td><td>@i.Category</td><td>@i.CalculationMethod</td><td>@i.Payer</td>
+            <td>@(i.IsTaxable is { } t ? (t ? "Yes" : "No") : "—")</td>
+            <td>@Fmt.Date(i.EffectiveFrom) → @Fmt.Date(i.EffectiveTo)</td>
+            <td>@(i.IsActive ? "Active" : "Inactive")</td>
+            <td class="text-end">
+                @if (Model.CanManage)
+                {
+                    <a class="btn btn-sm btn-outline-secondary" asp-page="Index" asp-route-edit="@i.Id">Edit</a>
+                    <form method="post" asp-page-handler="Delete" asp-route-id="@i.Id" class="d-inline">
+                        <button class="btn btn-sm btn-outline-danger" type="submit" data-confirm="Deactivate payroll item @i.Code?">Deactivate</button>
+                    </form>
+                }
+            </td>
+        </tr>
+    }
+    </tbody>
+</table>
+<partial name="_Pager" model="new PagerModel(Model.Result.Page, Model.Result.PageSize, Model.Result.TotalCount)" />
+@if (Model.CanManage)
+{
+    <div class="card form-inline-card">
+        <div class="card-header">@(Model.Edit is null ? "New payroll item" : "Edit payroll item")</div>
+        <div class="card-body">
+            <form method="post" asp-page-handler="Save" asp-route-edit="@Model.Edit">
+                <div asp-validation-summary="All" class="text-danger"></div>
+                <div class="row g-3 mb-3">
+                    <div class="col-md-3"><label asp-for="Input.Code" class="form-label"></label><input asp-for="Input.Code" class="form-control" /></div>
+                    <div class="col-md-5"><label asp-for="Input.Name" class="form-label"></label><input asp-for="Input.Name" class="form-control" /></div>
+                    <div class="col-md-4"><label asp-for="Input.Category" class="form-label"></label><select asp-for="Input.Category" asp-items="Html.GetEnumSelectList<PayrollItemCategory>()" class="form-select"></select></div>
+                    <div class="col-md-3"><label asp-for="Input.CalculationMethod" class="form-label">Calculation method</label><select asp-for="Input.CalculationMethod" asp-items="Html.GetEnumSelectList<CalculationMethod>()" class="form-select"></select></div>
+                    <div class="col-md-3"><label asp-for="Input.Payer" class="form-label"></label><select asp-for="Input.Payer" asp-items="Html.GetEnumSelectList<PayerType>()" class="form-select"></select></div>
+                    <div class="col-md-2">
+                        <label asp-for="Input.IsTaxable" class="form-label">Taxable</label>
+                        <select asp-for="Input.IsTaxable" class="form-select">
+                            <option value="">Not specified</option>
+                            <option value="true">Yes</option>
+                            <option value="false">No</option>
+                        </select>
+                    </div>
+                    <div class="col-md-2"><label asp-for="Input.EffectiveFrom" class="form-label">Effective from</label><input asp-for="Input.EffectiveFrom" type="date" class="form-control" /></div>
+                    <div class="col-md-2"><label asp-for="Input.EffectiveTo" class="form-label">Effective to</label><input asp-for="Input.EffectiveTo" type="date" class="form-control" /></div>
+                </div>
+                <button class="btn btn-primary" type="submit">Save</button>
+                @if (Model.Edit is not null) { <a class="btn btn-link" asp-page="Index">Cancel</a> }
+            </form>
+        </div>
+    </div>
+}
