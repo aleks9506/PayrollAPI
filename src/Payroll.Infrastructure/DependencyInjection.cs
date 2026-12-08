@@ -38,6 +38,7 @@ public static class DependencyInjection
         services.AddScoped<ICountryPayrollRulesProvider, CountryPayrollRulesProvider>();
         services.AddScoped<IStatutoryConfigurationRepository, StatutoryConfigurationRepository>();
         services.AddScoped<IPayrollAdjustmentRepository, PayrollAdjustmentRepository>();
+        services.AddScoped<IPublicHolidayRepository, PublicHolidayRepository>();
         services.AddScoped<IPayrollRunRepository, PayrollRunRepository>();
         services.AddScoped<IVacationRepository, VacationRepository>();
         services.AddScoped<IExchangeRateRepository, ExchangeRateRepository>();

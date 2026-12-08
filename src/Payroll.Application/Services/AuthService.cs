@@ -17,6 +17,7 @@ public interface IAuthService
 {
     Task<TokenResponse> LoginAsync(LoginRequest request, CancellationToken ct);
     Task<TokenResponse> RefreshAsync(RefreshRequest request, CancellationToken ct);
+    Task ChangePasswordAsync(ChangePasswordRequest request, CancellationToken ct);
     Task RevokeRefreshTokenAsync(LogoutRequest request, CancellationToken ct);
     Task<CurrentUserDto> GetCurrentUserAsync(CancellationToken ct);
 }
@@ -27,6 +28,7 @@ public sealed class AuthService(
     IPasswordHashService passwordHasher,
     IAccessTokenService accessTokens,
     IRefreshTokenStore refreshTokens,
+    IWebSessionStore webSessions,
     ICompanyAccessService access,
     IUnitOfWork unitOfWork,
     IOptions<AuthSettings> settings,
@@ -80,12 +82,35 @@ public sealed class AuthService(
         await unitOfWork.SaveChangesAsync(ct);
     }
 
+    public async Task ChangePasswordAsync(ChangePasswordRequest request, CancellationToken ct)
+    {
+        var userId = access.RequireUserId();
+        var user = await users.GetByIdAsync(userId, ct) ?? throw new AuthenticationFailedException();
+        if (user.PasswordHash is null || !passwordHasher.Verify(user, user.PasswordHash, request.CurrentPassword))
+        {
+            throw new RequestValidationException(nameof(request.CurrentPassword), "The current password is incorrect.");
+        }
+
+        if (string.Equals(request.CurrentPassword, request.NewPassword, StringComparison.Ordinal))
+        {
+            throw new RequestValidationException(nameof(request.NewPassword), "Choose a password different from the temporary password.");
+        }
+
+        user.PasswordHash = passwordHasher.Hash(user, request.NewPassword);
+        user.MustChangePassword = false;
+        await refreshTokens.RevokeAllForUserAsync(userId, clock.GetUtcNow().UtcDateTime, ct);
+        await unitOfWork.SaveChangesAsync(ct);
+        await webSessions.RevokeAllForUserAsync(userId, ct);
+    }
+
     public async Task<CurrentUserDto> GetCurrentUserAsync(CancellationToken ct)
     {
         var userId = access.RequireUserId();
         var user = await users.GetByIdAsync(userId, ct) ?? throw new AuthenticationFailedException();
         var list = await memberships.ListForUserAsync(userId, ct);
-        return new CurrentUserDto(user.Id, user.Email, user.DisplayName, [.. list.Select(m => new MembershipSummaryDto(m.CompanyId, m.Role))]);
+        return new CurrentUserDto(
+            user.Id, user.Email, user.DisplayName, user.MustChangePassword,
+            [.. list.Select(m => new MembershipSummaryDto(m.CompanyId, m.Role))]);
     }
 
     private async Task<TokenResponse> IssueAsync(UserAccount user, RefreshToken? rotating, CancellationToken ct)

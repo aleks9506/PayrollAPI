@@ -13,6 +13,7 @@ public static class CountryPayrollRegistration
     {
         services.TryAddScoped<IPayrollCalculatorResolver, PayrollCalculatorResolver>();
         services.TryAddScoped<ICompanyNetPayService, CompanyNetPayService>();
+        services.TryAddScoped<IHolidayCalendarProvider, ValiHolidayProvider>();
 
         services.AddCountryCalculator<ColombiaPayrollCalculator, ColombiaPayrollOptions>();
         services.AddCountryCalculator<EcuadorPayrollCalculator, EcuadorPayrollOptions>();

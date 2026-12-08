@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using Payroll.Application.Abstractions;
 using Payroll.Application.Common;
 using Payroll.Application.Contracts;
@@ -86,6 +87,7 @@ public interface ICompanyMembershipService
     Task<PagedResult<MembershipDto>> ListAsync(Guid companyId, PageRequest page, CancellationToken ct);
     Task<MembershipDto> AddUserAsync(Guid companyId, AddMembershipRequest request, CancellationToken ct);
     Task<MembershipDto> UpdateRoleAsync(Guid companyId, Guid userId, UpdateMembershipRequest request, CancellationToken ct);
+    Task<TemporaryPasswordDto> ResetPasswordAsync(Guid companyId, Guid userId, CancellationToken ct);
     Task RemoveUserAsync(Guid companyId, Guid userId, CancellationToken ct);
 }
 
@@ -93,14 +95,28 @@ public sealed class CompanyMembershipService(
     ICompanyAccessService access,
     IMembershipRepository memberships,
     IUserRepository users,
+    IPasswordHashService passwordHasher,
+    IRefreshTokenStore refreshTokens,
     IAuditService audit,
     IUnitOfWork unitOfWork,
-    IWebSessionStore webSessions) : ICompanyMembershipService
+    IWebSessionStore webSessions,
+    TimeProvider clock) : ICompanyMembershipService
 {
     public async Task<PagedResult<MembershipDto>> ListAsync(Guid companyId, PageRequest page, CancellationToken ct)
     {
         await access.RequireAsync(companyId, CompanyRoles.Administrators, ct);
-        return (await memberships.ListAsync(companyId, page, ct)).Map(m => m.ToDto());
+        var result = await memberships.ListAsync(companyId, page, ct);
+        var usersById = (await users.GetByIdsAsync(result.Items.Select(m => m.UserId).Distinct().ToArray(), ct))
+            .ToDictionary(user => user.Id);
+        return result.Map(m =>
+        {
+            if (!usersById.TryGetValue(m.UserId, out var user))
+            {
+                throw new InvalidOperationException($"User {m.UserId} for company membership {m.Id} was not found.");
+            }
+
+            return m.ToDto(user.DisplayName, user.Email);
+        });
     }
 
     public async Task<MembershipDto> AddUserAsync(Guid companyId, AddMembershipRequest request, CancellationToken ct)
@@ -117,13 +133,14 @@ public sealed class CompanyMembershipService(
         await memberships.AddAsync(membership, ct);
         await audit.RecordAsync(companyId, "Membership.Added", nameof(CompanyMembership), membership.Id, new { user.Id, request.Role }, ct);
         await unitOfWork.SaveChangesAsync(ct);
-        return membership.ToDto();
+        return membership.ToDto(user.DisplayName, user.Email);
     }
 
     public async Task<MembershipDto> UpdateRoleAsync(Guid companyId, Guid userId, UpdateMembershipRequest request, CancellationToken ct)
     {
         await access.RequireAsync(companyId, CompanyRoles.Administrators, ct);
         var membership = await memberships.GetAsync(companyId, userId, ct) ?? throw new NotFoundException("Membership", userId);
+        var user = await users.GetByIdAsync(membership.UserId, ct) ?? throw new NotFoundException("User", membership.UserId);
 
         await EnsureAdministratorRemainsAsync(membership, request.Role, request.IsActive, ct);
         // Web sessions cache the user's companies and roles, so losing access or changing a role must force a fresh sign-in.
@@ -138,7 +155,25 @@ public sealed class CompanyMembershipService(
             await webSessions.RevokeAllForUserAsync(userId, ct);
         }
 
-        return membership.ToDto();
+        return membership.ToDto(user.DisplayName, user.Email);
+    }
+
+    public async Task<TemporaryPasswordDto> ResetPasswordAsync(Guid companyId, Guid userId, CancellationToken ct)
+    {
+        await access.RequireAsync(companyId, CompanyRoles.Administrators, ct);
+        _ = await memberships.GetAsync(companyId, userId, ct) ?? throw new NotFoundException("Membership", userId);
+        var user = await users.GetByIdAsync(userId, ct) ?? throw new NotFoundException("User", userId);
+        var temporaryPassword = Convert.ToBase64String(RandomNumberGenerator.GetBytes(24))
+            .TrimEnd('=').Replace('+', '-').Replace('/', '_');
+
+        user.PasswordHash = passwordHasher.Hash(user, temporaryPassword);
+        user.MustChangePassword = true;
+        await refreshTokens.RevokeAllForUserAsync(userId, clock.GetUtcNow().UtcDateTime, ct);
+        await audit.RecordAsync(companyId, "Membership.PasswordReset", nameof(CompanyMembership), userId,
+            new { userId, mustChangePassword = true }, ct);
+        await unitOfWork.SaveChangesAsync(ct);
+        await webSessions.RevokeAllForUserAsync(userId, ct);
+        return new TemporaryPasswordDto(user.Id, user.Email, temporaryPassword);
     }
 
     public async Task RemoveUserAsync(Guid companyId, Guid userId, CancellationToken ct)

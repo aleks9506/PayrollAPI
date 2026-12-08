@@ -43,6 +43,7 @@
                                         <li><a class="dropdown-item" asp-page="/PayItems/Index">Payroll items</a></li>
                                         <li><a class="dropdown-item" asp-page="/PayRules/Index">Payroll rules</a></li>
                                         <li><a class="dropdown-item" asp-page="/ExchangeRates/Index">Exchange rates</a></li>
+                                        <li><a class="dropdown-item" asp-page="/Companies/Statutory">Statutory payroll</a></li>
                                     </ul>
                                 </li>
                                 <li class="nav-item dropdown">
@@ -51,6 +52,10 @@
                                         <li><a class="dropdown-item" asp-page="/Periods/Index">Periods</a></li>
                                         <li><a class="dropdown-item" asp-page="/Runs/Index">Runs</a></li>
                                         <li><a class="dropdown-item" asp-page="/Adjustments/Index">Adjustments</a></li>
+                                        @if (Show(RoleSets.PayrollOperations))
+                                        {
+                                            <li><a class="dropdown-item" asp-page="/Holidays/Index">Holiday premium</a></li>
+                                        }
                                         @if (Show(RoleSets.Approvers))
                                         {
                                             <li><a class="dropdown-item" asp-page="/Approvals/Index">Approval queue</a></li>

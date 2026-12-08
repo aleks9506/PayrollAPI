@@ -3,4 +3,29 @@
 GET {{ApiService_HostAddress}}/weatherforecast/
 Accept: application/json
 
+### Commission (set token, companyId, employeeId, periodId)
+POST {{ApiService_HostAddress}}/api/v1/companies/{{companyId}}/adjustments/commissions
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "employeeId": "{{employeeId}}", "payrollPeriodId": "{{periodId}}", "commissionDate": "2026-01-15", "amount": 500000, "reason": "Comisiones" }
+
+### Configure a public holiday (official source required)
+POST {{ApiService_HostAddress}}/api/v1/companies/{{companyId}}/public-holidays
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "date": "2026-01-12", "name": "Reyes Magos", "sourceReference": "<official calendar reference>" }
+
+### List holidays of a month
+GET {{ApiService_HostAddress}}/api/v1/companies/{{companyId}}/public-holidays?year=2026&month=1
+Authorization: Bearer {{token}}
+
+### Holiday premium (CO.HOLYDAYS)
+POST {{ApiService_HostAddress}}/api/v1/companies/{{companyId}}/adjustments/holiday-premiums
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "employeeId": "{{employeeId}}", "payrollPeriodId": "{{periodId}}", "holidayDate": "2026-01-12" }
+
 ###

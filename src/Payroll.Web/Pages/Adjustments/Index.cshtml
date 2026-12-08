@@ -14,19 +14,27 @@
     <div class="col-auto"><button class="btn btn-secondary" type="submit">Filter</button></div>
 </form>
 <table class="table table-sm table-striped">
-    <thead><tr><th>Employee</th><th>Item</th><th class="money">Amount</th><th>Reason</th><th>Created</th><th>Status</th><th></th></tr></thead>
+    <thead><tr><th>Employee</th><th>Item</th><th>Date</th><th class="money">Amount</th><th>Reason</th><th>Created</th><th>Status</th><th></th></tr></thead>
     <tbody>
     @foreach (var a in Model.Result.Items)
     {
         <tr>
             <td>@(Model.EmployeeNames.TryGetValue(a.EmployeeId, out var e) ? e : Fmt.Short(a.EmployeeId))</td>
             <td>@(Model.ItemNames.TryGetValue(a.ItemDefinitionId, out var i) ? i : Fmt.Short(a.ItemDefinitionId))</td>
+            <td>@(a.EventDate is { } d ? Fmt.Date(d) : "")</td>
             <td class="money">@Fmt.Money(a.Amount)</td><td>@a.Reason</td><td>@Fmt.DateTime(a.CreatedAtUtc)</td>
             <td>@(a.IsCancelled ? "Cancelled" : "Active")</td>
             <td class="text-end">
                 @if (Model.CanManage && !a.IsCancelled)
                 {
-                    <a class="btn btn-sm btn-outline-secondary" asp-page="Index" asp-route-edit="@a.Id" asp-route-periodId="@Model.PeriodId">Edit</a>
+                    @if (a.Source == "Commission")
+                    {
+                        <a class="btn btn-sm btn-outline-secondary" asp-page="Index" asp-route-editCommission="@a.Id" asp-route-periodId="@Model.PeriodId">Edit</a>
+                    }
+                    else if (!a.IsManaged)
+                    {
+                        <a class="btn btn-sm btn-outline-secondary" asp-page="Index" asp-route-edit="@a.Id" asp-route-periodId="@Model.PeriodId">Edit</a>
+                    }
                     <form method="post" asp-page-handler="Delete" asp-route-id="@a.Id" asp-route-periodId="@Model.PeriodId" class="d-inline">
                         <button class="btn btn-sm btn-outline-danger" type="submit" data-confirm="Cancel this adjustment?">Cancel</button>
                     </form>
@@ -43,7 +51,7 @@
         <div class="card-header">@(Model.Edit is null ? "New adjustment" : "Edit adjustment")</div>
         <div class="card-body">
             <form method="post" asp-page-handler="Save" asp-route-edit="@Model.Edit" asp-route-periodId="@Model.PeriodId">
-                <div asp-validation-summary="All" class="text-danger"></div>
+                <div asp-validation-summary="ModelOnly" class="text-danger"></div>
                 <div class="row g-3 mb-3">
                     <div class="col-md-4"><label asp-for="Input.EmployeeId" class="form-label">Employee</label><select asp-for="Input.EmployeeId" asp-items="Model.Employees" class="form-select"><option value="">Select…</option></select></div>
                     <div class="col-md-4"><label asp-for="Input.PayrollPeriodId" class="form-label">Period</label><select asp-for="Input.PayrollPeriodId" asp-items="Model.Periods" class="form-select"><option value="">Select…</option></select></div>
@@ -53,6 +61,29 @@
                 </div>
                 <button class="btn btn-primary" type="submit">Save</button>
                 @if (Model.Edit is not null) { <a class="btn btn-link" asp-page="Index" asp-route-periodId="@Model.PeriodId">Cancel</a> }
+            </form>
+        </div>
+    </div>
+    <div class="card form-inline-card mt-3">
+        <div class="card-header">@(Model.EditCommission is null ? "New commission (Comisiones)" : "Edit commission")</div>
+        <div class="card-body">
+            <p class="text-muted small">A period-specific earning. It does not change the employee's base salary; its treatment in statutory contribution bases follows the company's pay-item classification.</p>
+            <form method="post" asp-page-handler="SaveCommission" asp-route-editCommission="@Model.EditCommission" asp-route-periodId="@Model.PeriodId">
+                <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+                <div class="row g-3 mb-3">
+                    <div class="col-md-4"><label asp-for="Commission.EmployeeId" class="form-label">Employee</label><select asp-for="Commission.EmployeeId" asp-items="Model.Employees" class="form-select" disabled="@(Model.EditCommission is not null)"><option value="">Select…</option></select></div>
+                    <div class="col-md-4"><label asp-for="Commission.PayrollPeriodId" class="form-label">Period</label><select asp-for="Commission.PayrollPeriodId" asp-items="Model.Periods" class="form-select" disabled="@(Model.EditCommission is not null)"><option value="">Select…</option></select></div>
+                    <div class="col-md-4"><label asp-for="Commission.CommissionDate" class="form-label">Date</label><input asp-for="Commission.CommissionDate" type="date" class="form-control" /></div>
+                    <div class="col-md-3"><label asp-for="Commission.Amount" class="form-label"></label><input asp-for="Commission.Amount" type="text" inputmode="decimal" class="form-control" /></div>
+                    <div class="col-md-9"><label asp-for="Commission.Reason" class="form-label"></label><input asp-for="Commission.Reason" class="form-control" /></div>
+                </div>
+                @if (Model.EditCommission is not null)
+                {
+                    <input type="hidden" asp-for="Commission.EmployeeId" />
+                    <input type="hidden" asp-for="Commission.PayrollPeriodId" />
+                }
+                <button class="btn btn-primary" type="submit">Save commission</button>
+                @if (Model.EditCommission is not null) { <a class="btn btn-link" asp-page="Index" asp-route-periodId="@Model.PeriodId">Cancel</a> }
             </form>
         </div>
     </div>

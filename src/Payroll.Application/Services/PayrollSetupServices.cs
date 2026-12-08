@@ -383,6 +383,11 @@ public sealed class PayrollAdjustmentService(
         var adjustment = await adjustments.GetByIdAsync(companyId, id, ct) ?? throw new NotFoundException("PayrollAdjustment", id);
         await EnsureEditableAsync(companyId, adjustment, ct);
 
+        if (adjustment.IsManaged)
+        {
+            throw new ConflictException("This adjustment belongs to a dedicated workflow (commission or holiday premium); use that workflow or cancel and recreate it.");
+        }
+
         if (request.EmployeeId != adjustment.EmployeeId || request.PayrollPeriodId != adjustment.PayrollPeriodId)
         {
             throw new RequestValidationException(nameof(request.EmployeeId), "Employee and period of an adjustment cannot change; cancel and recreate it.");

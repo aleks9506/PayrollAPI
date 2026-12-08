@@ -23,6 +23,7 @@ public sealed class UserAccount : Entity
     public required string Email { get; set; }
     public required string DisplayName { get; set; }
     public bool IsActive { get; set; } = true;
+    public bool MustChangePassword { get; set; }
     public string? PasswordHash { get; set; }
 }
 

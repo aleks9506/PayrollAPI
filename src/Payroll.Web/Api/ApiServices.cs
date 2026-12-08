@@ -27,6 +27,7 @@ public interface IAuthApi
 {
     Task<TokenResponse> LoginAsync(LoginRequest request, CancellationToken ct);
     Task<CurrentUserDto> MeAsync(CancellationToken ct);
+    Task ChangePasswordAsync(ChangePasswordRequest request, CancellationToken ct);
     Task LogoutAsync(string refreshToken, CancellationToken ct);
 }
 
@@ -41,6 +42,9 @@ public sealed class AuthApi(PayrollApiClient api, IHttpClientFactory factory) : 
     }
 
     public Task<CurrentUserDto> MeAsync(CancellationToken ct) => api.GetAsync<CurrentUserDto>(PayrollApiClient.Url("auth/me"), ct);
+
+    public Task ChangePasswordAsync(ChangePasswordRequest request, CancellationToken ct) =>
+        api.PostAsync(PayrollApiClient.Url("auth/change-password"), request, ct);
 
     public Task LogoutAsync(string refreshToken, CancellationToken ct) =>
         api.PostAsync(PayrollApiClient.Url("auth/logout"), new { refreshToken }, ct);
@@ -79,6 +83,7 @@ public interface ICompanyApi
     Task<PagedResult<MembershipDto>> MembershipsAsync(Guid id, int page, int pageSize, CancellationToken ct);
     Task<MembershipDto> AddMembershipAsync(Guid id, AddMembershipRequest request, CancellationToken ct);
     Task<MembershipDto> UpdateMembershipAsync(Guid id, Guid userId, UpdateMembershipRequest request, CancellationToken ct);
+    Task<TemporaryPasswordDto> ResetTemporaryPasswordAsync(Guid id, Guid userId, CancellationToken ct);
     Task RemoveMembershipAsync(Guid id, Guid userId, CancellationToken ct);
 }
 
@@ -100,6 +105,9 @@ public sealed class CompanyApi(PayrollApiClient api) : ICompanyApi
 
     public Task<MembershipDto> UpdateMembershipAsync(Guid id, Guid userId, UpdateMembershipRequest request, CancellationToken ct) =>
         api.PutAsync<MembershipDto>(PayrollApiClient.Url($"companies/{id}/memberships/{userId}"), request, ct);
+
+    public Task<TemporaryPasswordDto> ResetTemporaryPasswordAsync(Guid id, Guid userId, CancellationToken ct) =>
+        api.PostAsync<TemporaryPasswordDto>(PayrollApiClient.Url($"companies/{id}/memberships/{userId}/temporary-password"), null, ct);
 
     public Task RemoveMembershipAsync(Guid id, Guid userId, CancellationToken ct) =>
         api.DeleteAsync(PayrollApiClient.Url($"companies/{id}/memberships/{userId}"), ct);
@@ -197,6 +205,14 @@ public interface IPayrollSetupApi
     Task<PayrollAdjustmentDto> CreateAdjustmentAsync(PayrollAdjustmentRequest r, CancellationToken ct);
     Task<PayrollAdjustmentDto> UpdateAdjustmentAsync(Guid id, PayrollAdjustmentRequest r, CancellationToken ct);
     Task DeleteAdjustmentAsync(Guid id, CancellationToken ct);
+
+    Task<PayrollAdjustmentDto> CreateCommissionAsync(CommissionRequest r, CancellationToken ct);
+    Task<PayrollAdjustmentDto> UpdateCommissionAsync(Guid id, CommissionRequest r, CancellationToken ct);
+    Task<PayrollAdjustmentDto> CreateHolidayPremiumAsync(HolidayPremiumRequest r, CancellationToken ct);
+    Task<IReadOnlyList<PublicHolidayDto>> HolidaysAsync(int year, int month, CancellationToken ct);
+    Task<PublicHolidayDto> CreateHolidayAsync(PublicHolidayRequest r, CancellationToken ct);
+    Task<IReadOnlyList<PublicHolidayDto>> DeleteHolidayAsync(Guid id, CancellationToken ct);
+    Task<IReadOnlyList<PublicHolidayDto>> SyncCalendarAsync(int year, int month, CancellationToken ct);
 }
 
 public sealed class PayrollSetupApi(PayrollApiClient api, IUserContext me) : IPayrollSetupApi
@@ -250,6 +266,67 @@ public sealed class PayrollSetupApi(PayrollApiClient api, IUserContext me) : IPa
     public Task<PayrollAdjustmentDto> CreateAdjustmentAsync(PayrollAdjustmentRequest r, CancellationToken ct) => Create<PayrollAdjustmentDto>("adjustments", r, ct);
     public Task<PayrollAdjustmentDto> UpdateAdjustmentAsync(Guid id, PayrollAdjustmentRequest r, CancellationToken ct) => Update<PayrollAdjustmentDto>("adjustments", id, r, ct);
     public Task DeleteAdjustmentAsync(Guid id, CancellationToken ct) => Delete("adjustments", id, ct);
+
+    public Task<PayrollAdjustmentDto> CreateCommissionAsync(CommissionRequest r, CancellationToken ct) =>
+        api.PostAsync<PayrollAdjustmentDto>(U($"{Base}/adjustments/commissions"), r, ct);
+    public Task<PayrollAdjustmentDto> UpdateCommissionAsync(Guid id, CommissionRequest r, CancellationToken ct) =>
+        api.PutAsync<PayrollAdjustmentDto>(U($"{Base}/adjustments/commissions/{id}"), r, ct);
+    public Task<PayrollAdjustmentDto> CreateHolidayPremiumAsync(HolidayPremiumRequest r, CancellationToken ct) =>
+        api.PostAsync<PayrollAdjustmentDto>(U($"{Base}/adjustments/holiday-premiums"), r, ct);
+    public async Task<IReadOnlyList<PublicHolidayDto>> HolidaysAsync(int year, int month, CancellationToken ct) =>
+        await api.GetAsync<List<PublicHolidayDto>>(U($"{Base}/public-holidays", ("year", year), ("month", month)), ct);
+    public Task<PublicHolidayDto> CreateHolidayAsync(PublicHolidayRequest r, CancellationToken ct) => Create<PublicHolidayDto>("public-holidays", r, ct);
+    public async Task<IReadOnlyList<PublicHolidayDto>> DeleteHolidayAsync(Guid id, CancellationToken ct)
+    {
+        await api.DeleteAsync(U($"{Base}/public-holidays/{id}"), ct);
+        // Return empty list; caller will refresh if needed
+        return [];
+    }
+
+    public async Task<IReadOnlyList<PublicHolidayDto>> SyncCalendarAsync(int year, int month, CancellationToken ct) =>
+        await api.PostAsync<List<PublicHolidayDto>>(U($"{Base}/public-holidays/sync-calendar", ("year", year), ("month", month)), null, ct);
+}
+
+public interface IStatutoryPayrollApi
+{
+    Task<StatutoryConfigurationDto> ConfigurationAsync(CancellationToken ct);
+    Task<StatutoryReadinessDto> ReadinessAsync(DateOnly asOf, CancellationToken ct);
+    Task<StatutoryConfigurationDto> EnableAsync(EnableStatutoryPayrollRequest request, CancellationToken ct);
+    Task<StatutoryConfigurationDto> DisableAsync(CancellationToken ct);
+    Task<PagedResult<ContributionBaseClassificationDto>> ClassificationsAsync(Guid? itemDefinitionId, int page, int pageSize, CancellationToken ct);
+    Task<ContributionBaseClassificationDto> CreateClassificationAsync(ContributionBaseClassificationRequest request, CancellationToken ct);
+    Task DeactivateClassificationAsync(Guid id, CancellationToken ct);
+}
+
+public sealed class StatutoryPayrollApi(PayrollApiClient api, IUserContext me) : IStatutoryPayrollApi
+{
+    private string Base => $"companies/{me.RequireCompanyId()}/statutory-payroll";
+
+    public Task<StatutoryConfigurationDto> ConfigurationAsync(CancellationToken ct) =>
+        api.GetAsync<StatutoryConfigurationDto>(PayrollApiClient.Url(Base), ct);
+
+    public Task<StatutoryReadinessDto> ReadinessAsync(DateOnly asOf, CancellationToken ct) =>
+        api.GetAsync<StatutoryReadinessDto>(PayrollApiClient.Url($"{Base}/readiness", ("asOf", asOf)), ct);
+
+    public Task<StatutoryConfigurationDto> EnableAsync(EnableStatutoryPayrollRequest request, CancellationToken ct) =>
+        api.PostAsync<StatutoryConfigurationDto>(PayrollApiClient.Url($"{Base}/enable"), request, ct);
+
+    public Task<StatutoryConfigurationDto> DisableAsync(CancellationToken ct) =>
+        api.PostAsync<StatutoryConfigurationDto>(PayrollApiClient.Url($"{Base}/disable"), null, ct);
+
+    public Task<PagedResult<ContributionBaseClassificationDto>> ClassificationsAsync(
+        Guid? itemDefinitionId, int page, int pageSize, CancellationToken ct) =>
+        api.GetAsync<PagedResult<ContributionBaseClassificationDto>>(
+            PayrollApiClient.Url($"{Base}/contribution-base-classifications",
+                ("itemDefinitionId", itemDefinitionId), ("page", page), ("pageSize", pageSize)), ct);
+
+    public Task<ContributionBaseClassificationDto> CreateClassificationAsync(
+        ContributionBaseClassificationRequest request, CancellationToken ct) =>
+        api.PostAsync<ContributionBaseClassificationDto>(
+            PayrollApiClient.Url($"{Base}/contribution-base-classifications"), request, ct);
+
+    public Task DeactivateClassificationAsync(Guid id, CancellationToken ct) =>
+        api.DeleteAsync(PayrollApiClient.Url($"{Base}/contribution-base-classifications/{id}"), ct);
 }
 
 public interface IPayrollRunApi

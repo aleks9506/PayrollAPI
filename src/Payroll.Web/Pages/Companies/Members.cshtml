@@ -6,39 +6,62 @@
     var roles = Html.GetEnumSelectList<CompanyRole>();
 }
 <h1 class="h3 mb-3">Members and roles — @Me.Company?.Name</h1>
+@if (!string.IsNullOrEmpty(Model.TemporaryPassword))
+{
+    <div class="alert alert-warning">
+        <strong>Temporary password for @Model.TemporaryPasswordEmail</strong>
+        <p class="mb-1">Copy and share this securely. It will only be shown once, and the user must change it at next login.</p>
+        <code>@Model.TemporaryPassword</code>
+    </div>
+}
 <table class="table table-sm align-middle">
-    <thead><tr><th>User ID</th><th>Role</th><th>Active</th><th></th></tr></thead>
+    <thead><tr><th>User ID</th><th>User name</th><th>Role</th><th>Active</th><th></th></tr></thead>
     <tbody>
     @foreach (var m in Model.Result.Items)
     {
+        var updateFormId = $"membership-update-{m.UserId:N}";
         <tr>
-            <td><code>@m.UserId</code></td>
-            <td colspan="2">
-                <form method="post" asp-page-handler="Update" class="d-flex gap-2 align-items-center">
+            <td>
+                <code>@m.UserId</code>
+                <form id="@updateFormId" method="post" asp-page-handler="Update" class="d-none">
                     <input type="hidden" name="userId" value="@m.UserId" />
-                    <select name="role" class="form-select form-select-sm w-auto">
-                        @foreach (var r in Enum.GetValues<CompanyRole>())
-                        {
-                            <option value="@r" selected="@(r == m.Role)">@r</option>
-                        }
-                    </select>
-                    <div class="form-check"><input class="form-check-input" type="checkbox" name="isActive" value="true" checked="@m.IsActive" /><label class="form-check-label">Active</label></div>
-                    <input type="hidden" name="isActive" value="false" />
-                    <button class="btn btn-sm btn-outline-primary" type="submit">Save</button>
                 </form>
             </td>
+            <td><strong>@m.UserDisplayName</strong><br /><small class="text-muted">@m.UserEmail</small></td>
             <td>
-                <form method="post" asp-page-handler="Remove">
-                    <input type="hidden" name="userId" value="@m.UserId" />
-                    <button class="btn btn-sm btn-outline-danger" type="submit" data-confirm="Remove this member from the company?">Remove</button>
-                </form>
+                <select form="@updateFormId" name="role" class="form-select form-select-sm w-auto">
+                    @foreach (var r in Enum.GetValues<CompanyRole>())
+                    {
+                        <option value="@r" selected="@(r == m.Role)">@r</option>
+                    }
+                </select>
+            </td>
+            <td>
+                <div class="form-check">
+                    <input form="@updateFormId" class="form-check-input" type="checkbox" name="isActive" value="true" checked="@m.IsActive" />
+                    <label class="form-check-label">Active</label>
+                </div>
+                <input form="@updateFormId" type="hidden" name="isActive" value="false" />
+            </td>
+            <td>
+                <div class="d-flex gap-2">
+                    <button form="@updateFormId" class="btn btn-sm btn-outline-primary" type="submit">Save</button>
+                    <form method="post" asp-page-handler="ResetPassword">
+                        <input type="hidden" name="userId" value="@m.UserId" />
+                        <button class="btn btn-sm btn-outline-warning" type="submit"
+                                data-confirm="Generate a temporary password for this user and revoke their active sessions?">Reset password</button>
+                    </form>
+                    <form method="post" asp-page-handler="Remove">
+                        <input type="hidden" name="userId" value="@m.UserId" />
+                        <button class="btn btn-sm btn-outline-danger" type="submit" data-confirm="Remove this member from the company?">Remove</button>
+                    </form>
+                </div>
             </td>
         </tr>
     }
     </tbody>
 </table>
 <partial name="_Pager" model="new PagerModel(Model.Result.Page, Model.Result.PageSize, Model.Result.TotalCount)" />
-<p class="text-muted small">The API returns membership user IDs only; names are not available.</p>
 
 <div class="card form-inline-card mt-3">
     <div class="card-header">Add member</div>

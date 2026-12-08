@@ -8,6 +8,7 @@ public interface IUserRepository
 {
     Task<UserAccount?> GetByIdAsync(Guid id, CancellationToken ct);
     Task<UserAccount?> GetByEmailAsync(string email, CancellationToken ct);
+    Task<IReadOnlyList<UserAccount>> GetByIdsAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct);
 }
 
 public interface IRefreshTokenStore
@@ -82,6 +83,7 @@ public interface IPayrollItemDefinitionRepository
     Task<PagedResult<PayrollItemDefinition>> ListAsync(Guid companyId, PageRequest page, CancellationToken ct);
     Task AddAsync(PayrollItemDefinition definition, CancellationToken ct);
     Task<bool> CodeExistsAsync(Guid companyId, string code, DateOnly effectiveFrom, Guid? excludeId, CancellationToken ct);
+    Task<bool> AnyWithCodeAsync(Guid companyId, string code, CancellationToken ct);
     Task<IReadOnlyList<PayrollItemDefinition>> ListEffectiveAsync(Guid companyId, DateOnly date, CancellationToken ct);
     Task<IReadOnlyList<PayrollItemDefinition>> ListByIdsAsync(Guid companyId, IReadOnlyCollection<Guid> ids, CancellationToken ct);
 }
@@ -102,6 +104,15 @@ public interface IPayrollAdjustmentRepository
     Task<PagedResult<PayrollAdjustment>> ListAsync(Guid companyId, Guid? periodId, PageRequest page, CancellationToken ct);
     Task AddAsync(PayrollAdjustment adjustment, CancellationToken ct);
     Task<IReadOnlyList<PayrollAdjustment>> ListActiveForPeriodAsync(Guid companyId, Guid periodId, CancellationToken ct);
+    Task<bool> ExistsActiveForEventAsync(Guid companyId, Guid employeeId, string source, DateOnly eventDate, CancellationToken ct);
+}
+
+public interface IPublicHolidayRepository
+{
+    Task<PublicHoliday?> GetByIdAsync(Guid companyId, Guid id, CancellationToken ct);
+    Task<PublicHoliday?> FindActiveAsync(Guid companyId, string countryCode, DateOnly date, CancellationToken ct);
+    Task<IReadOnlyList<PublicHoliday>> ListActiveAsync(Guid companyId, string countryCode, DateOnly from, DateOnly to, CancellationToken ct);
+    Task AddAsync(PublicHoliday holiday, CancellationToken ct);
 }
 
 public interface IPayrollRunRepository

@@ -103,6 +103,7 @@ public static class WebSecurityExtensions
         services.AddScoped<ICompanyApi, CompanyApi>();
         services.AddScoped<IPeopleApi, PeopleApi>();
         services.AddScoped<IPayrollSetupApi, PayrollSetupApi>();
+        services.AddScoped<IStatutoryPayrollApi, StatutoryPayrollApi>();
         services.AddScoped<IPayrollRunApi, PayrollRunApi>();
         services.AddScoped<IOperationsApi, OperationsApi>();
         return services;

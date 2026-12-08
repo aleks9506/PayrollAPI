@@ -7,6 +7,20 @@ public static class ColombiaRuleCodes
     public const string HealthEmployee = "CO.HEALTH_EMPLOYEE";
     public const string PensionEmployee = "CO.PENSION_EMPLOYEE";
     public const string PensionSolidarityEmployee = "CO.PENSION_SOLIDARITY_EMPLOYEE";
+
+    /// <summary>
+    /// Public-holiday premium: base salary / 'divisor' x 'rate'. Both parameters come from the effective-dated rule;
+    /// the seeded values are a user-provided business rule that still needs payroll-specialist validation.
+    /// </summary>
+}
+
+/// <summary>Pay-item codes of the dedicated adjustment workflows. They are provisioned per company on first use.</summary>
+public static class AdjustmentItemCodes
+{
+    public const string Commission = "COMMISSION";
+    public const string CommissionName = "Comisiones";
+    public const string HolidayPremium = "CO.HOLYDAYS";
+    public const string HolidayPremiumName = "Prima por día festivo";
 }
 
 /// <summary>Contribution-base categories a company classifies its earning pay items against.</summary>

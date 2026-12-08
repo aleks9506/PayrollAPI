@@ -64,7 +64,8 @@ internal sealed class JwtAccessTokenService(IOptions<JwtOptions> options, JwtKey
                 new Claim(JwtRegisteredClaimNames.Sub, user.Id.ToString()),
                 new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
                 new Claim(JwtRegisteredClaimNames.Email, user.Email),
-                new Claim(JwtRegisteredClaimNames.Name, user.DisplayName)
+                new Claim(JwtRegisteredClaimNames.Name, user.DisplayName),
+                new Claim("must_change_password", user.MustChangePassword ? "true" : "false")
             ],
             now,
             expires,

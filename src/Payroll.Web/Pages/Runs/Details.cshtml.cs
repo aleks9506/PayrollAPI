@@ -5,7 +5,11 @@ using Payroll.Web.Security;
 namespace Payroll.Web.Pages.Runs;
 
 [CompanyRoles(CompanyRole.Administrator, CompanyRole.HumanResources, CompanyRole.Payroll, CompanyRole.Approver)]
-public sealed class DetailsModel(IPayrollRunApi runs, IPayrollSetupApi setup, IPeopleApi people) : PayrollPageModel
+public sealed class DetailsModel(
+    IPayrollRunApi runs,
+    IPayrollSetupApi setup,
+    IPeopleApi people,
+    IStatutoryPayrollApi statutory) : PayrollPageModel
 {
     [BindProperty(SupportsGet = true)] public Guid Id { get; set; }
     [BindProperty(SupportsGet = true)] public int PageNumber { get; set; } = 1;
@@ -13,6 +17,8 @@ public sealed class DetailsModel(IPayrollRunApi runs, IPayrollSetupApi setup, IP
 
     public PayrollRunDto Run { get; private set; } = null!;
     public PayrollPeriodDto? Period { get; private set; }
+    public StatutoryConfigurationDto? StatutoryConfiguration { get; private set; }
+    public StatutoryReadinessDto? StatutoryReadiness { get; private set; }
     public PagedResult<PayrollLineDto> Lines { get; private set; } = new([], 1, 100, 0);
     public IReadOnlyList<ApprovalDto> Approvals { get; private set; } = [];
     public IReadOnlyDictionary<Guid, string> EmployeeNames { get; private set; } = new Dictionary<Guid, string>();
@@ -30,11 +36,18 @@ public sealed class DetailsModel(IPayrollRunApi runs, IPayrollSetupApi setup, IP
     public bool CanCancel => CanOperate && Run.Status is not (PayrollRunStatus.Closed or PayrollRunStatus.Cancelled);
     public bool CanReopenNow => CanReopen && Run.Status is PayrollRunStatus.Rejected or PayrollRunStatus.Approved;
     public bool HasActions => CanCalculate || CanSubmit || CanApproveOrReject || CanClose || CanCancel || CanReopenNow;
+    public bool StatutoryEffectiveForPeriod =>
+        StatutoryConfiguration is { IsEnabled: true, EffectiveFrom: { } effectiveFrom }
+        && Period is not null
+        && effectiveFrom <= Period.EndDate;
+
+    public decimal SignedAmount(PayrollItemCategory category, decimal amount) =>
+        category == PayrollItemCategory.Deduction ? -Math.Abs(amount) : amount;
 
     public IEnumerable<(string Currency, PayrollItemCategory Category, decimal Total)> Totals => Lines.Items
         .GroupBy(l => (l.Currency, l.Category))
         .OrderBy(g => g.Key.Currency).ThenBy(g => g.Key.Category)
-        .Select(g => (g.Key.Currency, g.Key.Category, g.Sum(l => l.Amount)));
+        .Select(g => (g.Key.Currency, g.Key.Category, SignedAmount(g.Key.Category, g.Sum(l => l.Amount))));
 
     public async Task OnGetAsync() => await LoadAsync();
 
@@ -56,6 +69,12 @@ public sealed class DetailsModel(IPayrollRunApi runs, IPayrollSetupApi setup, IP
     {
         Run = await runs.RunAsync(Id, Ct);
         Period = await setup.PeriodAsync(Run.PayrollPeriodId, Ct);
+        StatutoryConfiguration = await statutory.ConfigurationAsync(Ct);
+        if (StatutoryEffectiveForPeriod && CanOperate)
+        {
+            StatutoryReadiness = await statutory.ReadinessAsync(Period!.EndDate, Ct);
+        }
+
         Lines = await runs.LinesAsync(Id, Math.Max(1, PageNumber), 100, Ct);
         Approvals = await runs.ApprovalsAsync(Id, Ct);
 

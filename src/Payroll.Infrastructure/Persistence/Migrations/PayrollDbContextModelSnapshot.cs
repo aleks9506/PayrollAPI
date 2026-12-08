@@ -634,6 +634,10 @@ namespace Payroll.Infrastructure.Persistence.Migrations
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)");
 
+                    b.Property<decimal?>("BasisAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
                     b.Property<Guid>("CompanyId")
                         .HasColumnType("uuid");
 
@@ -643,8 +647,15 @@ namespace Payroll.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("CreatedBy")
                         .HasColumnType("uuid");
 
+                    b.Property<decimal?>("Divisor")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)");
+
                     b.Property<Guid>("EmployeeId")
                         .HasColumnType("uuid");
+
+                    b.Property<DateOnly?>("EventDate")
+                        .HasColumnType("date");
 
                     b.Property<bool>("IsCancelled")
                         .HasColumnType("boolean");
@@ -654,6 +665,10 @@ namespace Payroll.Infrastructure.Persistence.Migrations
 
                     b.Property<Guid>("PayrollPeriodId")
                         .HasColumnType("uuid");
+
+                    b.Property<decimal?>("Rate")
+                        .HasPrecision(18, 8)
+                        .HasColumnType("numeric(18,8)");
 
                     b.Property<string>("Reason")
                         .IsRequired()
@@ -666,6 +681,13 @@ namespace Payroll.Infrastructure.Persistence.Migrations
                         .HasColumnType("xid")
                         .HasColumnName("xmin");
 
+                    b.Property<int?>("RuleVersion")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Source")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
                     b.HasKey("Id");
 
                     b.HasIndex("EmployeeId");
@@ -675,6 +697,11 @@ namespace Payroll.Infrastructure.Persistence.Migrations
                     b.HasIndex("PayrollPeriodId");
 
                     b.HasIndex("CompanyId", "PayrollPeriodId");
+
+                    b.HasIndex("CompanyId", "EmployeeId", "EventDate")
+                        .IsUnique()
+                        .HasDatabaseName("ux_payroll_adjustments_active_holiday_premium")
+                        .HasFilter("\"Source\" = 'HolidayPremium' AND NOT \"IsCancelled\"");
 
                     b.ToTable("payroll_adjustments", (string)null);
                 });
@@ -982,6 +1009,51 @@ namespace Payroll.Infrastructure.Persistence.Migrations
                     b.ToTable("payroll_run_rules", (string)null);
                 });
 
+            modelBuilder.Entity("Payroll.Domain.Entities.PublicHoliday", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("CountryCode")
+                        .IsRequired()
+                        .HasMaxLength(2)
+                        .HasColumnType("character varying(2)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("date");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("SourceReference")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyId", "CountryCode", "Date")
+                        .IsUnique()
+                        .HasDatabaseName("ux_public_holidays_active_date")
+                        .HasFilter("\"IsActive\"");
+
+                    b.ToTable("public_holidays", (string)null);
+                });
+
             modelBuilder.Entity("Payroll.Domain.Entities.RefreshToken", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1091,6 +1163,11 @@ namespace Payroll.Infrastructure.Persistence.Migrations
 
                     b.Property<bool>("IsActive")
                         .HasColumnType("boolean");
+
+                    b.Property<bool>("MustChangePassword")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
 
                     b.Property<string>("PasswordHash")
                         .HasMaxLength(500)
@@ -1468,6 +1545,15 @@ namespace Payroll.Infrastructure.Persistence.Migrations
                         .WithMany("Rules")
                         .HasForeignKey("PayrollRunId")
                         .OnDelete(DeleteBehavior.ClientCascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Payroll.Domain.Entities.PublicHoliday", b =>
+                {
+                    b.HasOne("Payroll.Domain.Entities.Company", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 

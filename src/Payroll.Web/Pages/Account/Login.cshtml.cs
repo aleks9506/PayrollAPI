@@ -15,6 +15,7 @@ public sealed class LoginModel(IAuthApi auth, CompanyDirectory directory, IWebSe
 {
     [BindProperty] public LoginInput Input { get; set; } = new();
     [BindProperty(SupportsGet = true)] public string? ReturnUrl { get; set; }
+    [BindProperty(SupportsGet = true)] public bool PasswordChanged { get; set; }
 
     public sealed class LoginInput
     {
@@ -49,7 +50,8 @@ public sealed class LoginModel(IAuthApi auth, CompanyDirectory directory, IWebSe
                 [
                     new Claim(ApiAuthorizationHandler.SessionClaim, session.Id),
                     new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()),
-                    new Claim(ClaimTypes.Name, user.DisplayName)
+                    new Claim(ClaimTypes.Name, user.DisplayName),
+                    new Claim("must_change_password", user.MustChangePassword ? "true" : "false")
                 ],
                 CookieAuthenticationDefaults.AuthenticationScheme);
 

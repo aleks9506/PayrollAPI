@@ -104,6 +104,13 @@ public sealed class PayrollPageFilter(IUserContext me, IWebSessionManager sessio
             return null;
         }
 
+        if (http.User.HasClaim("must_change_password", "true")
+            && !http.Request.Path.Equals("/Account/ChangePassword", StringComparison.OrdinalIgnoreCase)
+            && !http.Request.Path.Equals("/Account/Logout", StringComparison.OrdinalIgnoreCase))
+        {
+            return new RedirectToPageResult("/Account/ChangePassword");
+        }
+
         var model = context.ActionDescriptor.ModelTypeInfo;
         var allowNoCompany = model?.GetCustomAttributes(typeof(AllowNoCompanyAttribute), true).Length > 0;
 

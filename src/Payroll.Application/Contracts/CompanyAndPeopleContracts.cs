@@ -6,6 +6,10 @@ namespace Payroll.Application.Contracts;
 // ---- Authentication ----
 public sealed record LoginRequest([Required, EmailAddress, StringLength(256)] string Email, [Required, StringLength(256)] string Password);
 
+public sealed record ChangePasswordRequest(
+    [Required, StringLength(256)] string CurrentPassword,
+    [Required, StringLength(256, MinimumLength = 12)] string NewPassword);
+
 public sealed record RefreshRequest([Required] string RefreshToken);
 
 public sealed record LogoutRequest([Required] string RefreshToken);
@@ -14,7 +18,8 @@ public sealed record TokenResponse(string AccessToken, string RefreshToken, Date
 
 public sealed record MembershipSummaryDto(Guid CompanyId, CompanyRole Role);
 
-public sealed record CurrentUserDto(Guid Id, string Email, string DisplayName, IReadOnlyList<MembershipSummaryDto> Memberships);
+public sealed record CurrentUserDto(
+    Guid Id, string Email, string DisplayName, bool MustChangePassword, IReadOnlyList<MembershipSummaryDto> Memberships);
 
 // ---- Company & access ----
 public sealed record CompanyRequest(
@@ -31,7 +36,10 @@ public sealed record AddMembershipRequest([Required, EmailAddress] string Email,
 
 public sealed record UpdateMembershipRequest(CompanyRole Role, bool IsActive = true);
 
-public sealed record MembershipDto(Guid Id, Guid CompanyId, Guid UserId, CompanyRole Role, bool IsActive);
+public sealed record MembershipDto(
+    Guid Id, Guid CompanyId, Guid UserId, string UserDisplayName, string UserEmail, CompanyRole Role, bool IsActive);
+
+public sealed record TemporaryPasswordDto(Guid UserId, string UserEmail, string TemporaryPassword);
 
 // ---- People ----
 public sealed record TeamRequest([Required, StringLength(200)] string Name);

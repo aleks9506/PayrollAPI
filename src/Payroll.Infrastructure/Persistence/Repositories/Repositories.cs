@@ -29,6 +29,11 @@ internal sealed class UserRepository(PayrollDbContext db) : IUserRepository
         var normalized = email.ToLower();
         return db.Users.FirstOrDefaultAsync(u => u.Email.ToLower() == normalized, ct);
     }
+
+    public async Task<IReadOnlyList<UserAccount>> GetByIdsAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct) =>
+        await db.Users.AsNoTracking()
+            .Where(user => ids.Contains(user.Id))
+            .ToListAsync(ct);
 }
 
 internal sealed class RefreshTokenStore(PayrollDbContext db) : IRefreshTokenStore
@@ -199,6 +204,9 @@ internal sealed class PayrollItemDefinitionRepository(PayrollDbContext db) : IPa
         db.PayrollItemDefinitions.AnyAsync(d => d.CompanyId == companyId && d.Code == code
             && d.EffectiveFrom == effectiveFrom && d.Id != excludeId, ct);
 
+    public Task<bool> AnyWithCodeAsync(Guid companyId, string code, CancellationToken ct) =>
+        db.PayrollItemDefinitions.AnyAsync(d => d.CompanyId == companyId && d.Code == code, ct);
+
     public async Task<IReadOnlyList<PayrollItemDefinition>> ListEffectiveAsync(Guid companyId, DateOnly date, CancellationToken ct) =>
         await db.PayrollItemDefinitions.AsNoTracking()
             .Where(d => d.CompanyId == companyId && d.IsActive && d.EffectiveFrom <= date && (d.EffectiveTo == null || d.EffectiveTo >= date))
@@ -253,6 +261,28 @@ internal sealed class PayrollAdjustmentRepository(PayrollDbContext db) : IPayrol
         await db.PayrollAdjustments.AsNoTracking()
             .Where(a => a.CompanyId == companyId && a.PayrollPeriodId == periodId && !a.IsCancelled)
             .ToListAsync(ct);
+
+    public Task<bool> ExistsActiveForEventAsync(Guid companyId, Guid employeeId, string source, DateOnly eventDate, CancellationToken ct) =>
+        db.PayrollAdjustments.AnyAsync(a => a.CompanyId == companyId && a.EmployeeId == employeeId
+            && a.Source == source && a.EventDate == eventDate && !a.IsCancelled, ct);
+}
+
+internal sealed class PublicHolidayRepository(PayrollDbContext db) : IPublicHolidayRepository
+{
+    public Task<PublicHoliday?> GetByIdAsync(Guid companyId, Guid id, CancellationToken ct) =>
+        db.PublicHolidays.FirstOrDefaultAsync(h => h.CompanyId == companyId && h.Id == id, ct);
+
+    public Task<PublicHoliday?> FindActiveAsync(Guid companyId, string countryCode, DateOnly date, CancellationToken ct) =>
+        db.PublicHolidays.AsNoTracking()
+            .FirstOrDefaultAsync(h => h.CompanyId == companyId && h.CountryCode == countryCode && h.IsActive && h.Date == date, ct);
+
+    public async Task<IReadOnlyList<PublicHoliday>> ListActiveAsync(Guid companyId, string countryCode, DateOnly from, DateOnly to, CancellationToken ct) =>
+        await db.PublicHolidays.AsNoTracking()
+            .Where(h => h.CompanyId == companyId && h.CountryCode == countryCode && h.IsActive && h.Date >= from && h.Date <= to)
+            .OrderBy(h => h.Date)
+            .ToListAsync(ct);
+
+    public async Task AddAsync(PublicHoliday holiday, CancellationToken ct) => await db.PublicHolidays.AddAsync(holiday, ct);
 }
 
 internal sealed class PayrollRunRepository(PayrollDbContext db) : IPayrollRunRepository

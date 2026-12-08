@@ -55,7 +55,21 @@ public sealed record PayrollAdjustmentRequest(
 
 public sealed record PayrollAdjustmentDto(
     Guid Id, Guid EmployeeId, Guid PayrollPeriodId, Guid ItemDefinitionId, decimal Amount, string Reason,
-    Guid CreatedBy, DateTime CreatedAtUtc, bool IsCancelled);
+    Guid CreatedBy, DateTime CreatedAtUtc, bool IsCancelled,
+    string? Source = null, DateOnly? EventDate = null, decimal? BasisAmount = null, decimal? Divisor = null,
+    decimal? Rate = null, int? RuleVersion = null);
+
+public sealed record CommissionRequest(
+    Guid EmployeeId, Guid PayrollPeriodId, DateOnly CommissionDate, decimal Amount, [StringLength(500)] string? Reason);
+
+public sealed record HolidayPremiumRequest(
+    Guid EmployeeId, Guid PayrollPeriodId, DateOnly HolidayDate, [StringLength(500)] string? Reason);
+
+public sealed record PublicHolidayRequest(
+    DateOnly Date, [Required, StringLength(200)] string Name, [Required, StringLength(500)] string SourceReference);
+
+public sealed record PublicHolidayDto(
+    Guid Id, string CountryCode, DateOnly Date, string Name, string SourceReference, bool IsActive);
 
 public sealed record CreatePayrollRunRequest(Guid PayrollPeriodId);
 

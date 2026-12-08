@@ -1,0 +1,125 @@
+@page
+@model Payroll.Web.Pages.Companies.StatutoryModel
+@{
+    ViewData["Title"] = "Statutory payroll";
+}
+
+<h1 class="h3 mb-3">Statutory payroll</h1>
+<p class="text-muted">Configure effective-dated country payroll only after review by an authorized payroll specialist.</p>
+
+<div class="card mb-4">
+    <div class="card-body">
+        <h2 class="h5">Configuration</h2>
+        <dl class="row mb-3">
+            <dt class="col-sm-3">Country</dt>
+            <dd class="col-sm-9">@Model.Configuration.CountryCode</dd>
+            <dt class="col-sm-3">Status</dt>
+            <dd class="col-sm-9">@(Model.Configuration.IsEnabled ? "Enabled" : "Disabled")</dd>
+            <dt class="col-sm-3">Effective from</dt>
+            <dd class="col-sm-9">@(Model.Configuration.EffectiveFrom?.ToString("yyyy-MM-dd") ?? "—")</dd>
+        </dl>
+
+        @if (Model.Readiness.IsReady)
+        {
+            <div class="alert alert-success">Configuration is ready for @Model.Readiness.AsOf.ToString("yyyy-MM-dd").</div>
+        }
+        else
+        {
+            <div class="alert alert-warning">
+                <strong>Configuration is not ready.</strong>
+                <ul class="mb-0">
+                    @foreach (var issue in Model.Readiness.Issues) { <li>@issue</li> }
+                </ul>
+            </div>
+        }
+
+        @if (Model.CanEnable)
+        {
+            @if (!Model.Configuration.IsEnabled)
+            {
+                <form method="post" asp-page-handler="Enable" class="row g-2 align-items-end">
+                    <div class="col-12"><div asp-validation-summary="All" class="text-danger"></div></div>
+                    <div class="col-md-3">
+                        <label asp-for="EnableInput.EffectiveFrom" class="form-label">Enable from</label>
+                        <input asp-for="EnableInput.EffectiveFrom" type="date" class="form-control" />
+                    </div>
+                    <div class="col-md-auto"><button class="btn btn-primary" type="submit" disabled="@(!Model.Readiness.IsReady)">Enable statutory payroll</button></div>
+                </form>
+            }
+            else
+            {
+                <form method="post" asp-page-handler="Disable">
+                    <button class="btn btn-outline-danger" type="submit" data-confirm="Disable statutory payroll for this company?">Disable statutory payroll</button>
+                </form>
+            }
+        }
+    </div>
+</div>
+
+<div class="card mb-4">
+    <div class="card-header">Contribution-base classifications</div>
+    <div class="card-body">
+        <p class="text-muted">Classify each earning item separately for every country-specific contribution base.</p>
+        <table class="table table-sm table-striped">
+            <thead><tr><th>Pay item</th><th>Country</th><th>Base category</th><th>Included</th><th>Effective</th><th>Source</th><th></th></tr></thead>
+            <tbody>
+            @foreach (var c in Model.Classifications.Items)
+            {
+                var item = Model.EarningItems.FirstOrDefault(i => i.Id == c.ItemDefinitionId);
+                <tr>
+                    <td>@(item?.Code ?? c.ItemDefinitionId.ToString())</td>
+                    <td>@c.CountryCode</td><td>@c.BaseCategory</td><td>@(c.IsIncluded ? "Yes" : "No")</td>
+                    <td>@Fmt.Date(c.EffectiveFrom) → @Fmt.Date(c.EffectiveTo)</td><td>@c.SourceReference</td>
+                    <td>
+                        @if (Model.CanOperate && c.IsActive)
+                        {
+                            <form method="post" asp-page-handler="DeactivateClassification" asp-route-id="@c.Id">
+                                <button class="btn btn-sm btn-outline-danger" type="submit" data-confirm="Deactivate this classification?">Deactivate</button>
+                            </form>
+                        }
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+
+        @if (Model.CanOperate)
+        {
+            <form method="post" asp-page-handler="AddClassification">
+                <div asp-validation-summary="All" class="text-danger"></div>
+                <div class="row g-3">
+                    <div class="col-md-3">
+                        <label asp-for="ClassificationInput.ItemDefinitionId" class="form-label">Earning pay item</label>
+                        <select asp-for="ClassificationInput.ItemDefinitionId" class="form-select">
+                            <option value="">Select an earning item</option>
+                            @foreach (var item in Model.EarningItems) { <option value="@item.Id">@item.Code — @item.Name</option> }
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <label asp-for="ClassificationInput.BaseCategory" class="form-label">Base category</label>
+                        <select asp-for="ClassificationInput.BaseCategory" asp-items="Model.BaseCategories" class="form-select">
+                            <option value="">Select a category</option>
+                        </select>
+                    </div>
+                    <div class="col-md-2">
+                        <label asp-for="ClassificationInput.EffectiveFrom" class="form-label">Effective from</label>
+                        <input asp-for="ClassificationInput.EffectiveFrom" type="date" class="form-control" />
+                    </div>
+                    <div class="col-md-2">
+                        <label asp-for="ClassificationInput.EffectiveTo" class="form-label">Effective to</label>
+                        <input asp-for="ClassificationInput.EffectiveTo" type="date" class="form-control" />
+                    </div>
+                    <div class="col-md-2">
+                        <label asp-for="ClassificationInput.SourceReference" class="form-label">Source reference</label>
+                        <input asp-for="ClassificationInput.SourceReference" class="form-control" />
+                    </div>
+                    <div class="col-md-2 form-check ms-3">
+                        <input asp-for="ClassificationInput.IsIncluded" class="form-check-input" />
+                        <label asp-for="ClassificationInput.IsIncluded" class="form-check-label">Included in base</label>
+                    </div>
+                </div>
+                <button class="btn btn-primary mt-3" type="submit">Save classification</button>
+            </form>
+        }
+    </div>
+</div>

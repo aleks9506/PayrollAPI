@@ -22,7 +22,8 @@ public sealed record PagedResult<T>(IReadOnlyList<T> Items, int Page, int PageSi
 // ---- Authentication ----
 public sealed record TokenResponse(string AccessToken, string RefreshToken, DateTime AccessTokenExpiresAtUtc, string TokenType = "Bearer");
 public sealed record MembershipSummaryDto(Guid CompanyId, CompanyRole Role);
-public sealed record CurrentUserDto(Guid Id, string Email, string DisplayName, IReadOnlyList<MembershipSummaryDto> Memberships);
+public sealed record CurrentUserDto(
+    Guid Id, string Email, string DisplayName, bool MustChangePassword, IReadOnlyList<MembershipSummaryDto> Memberships);
 
 // ---- Company ----
 public sealed record CompanyRequest(
@@ -36,7 +37,12 @@ public sealed record CompanyDto(Guid Id, string LegalName, string TaxId, string 
 
 public sealed record AddMembershipRequest([Required, EmailAddress] string Email, CompanyRole Role);
 public sealed record UpdateMembershipRequest(CompanyRole Role, bool IsActive = true);
-public sealed record MembershipDto(Guid Id, Guid CompanyId, Guid UserId, CompanyRole Role, bool IsActive);
+public sealed record MembershipDto(
+    Guid Id, Guid CompanyId, Guid UserId, string UserDisplayName, string UserEmail, CompanyRole Role, bool IsActive);
+public sealed record TemporaryPasswordDto(Guid UserId, string UserEmail, string TemporaryPassword);
+public sealed record ChangePasswordRequest(
+    [Required, StringLength(256)] string CurrentPassword,
+    [Required, StringLength(256, MinimumLength = 12)] string NewPassword);
 
 // ---- People ----
 public sealed record TeamRequest([Required, StringLength(200)] string Name);
@@ -108,12 +114,41 @@ public sealed record PayrollRuleDto(
     Guid Id, string CountryCode, string RuleType, string ParametersJson, DateOnly EffectiveFrom, DateOnly? EffectiveTo,
     string? SourceReference, int Version, bool IsDraft, bool IsActive);
 
+public sealed record StatutoryConfigurationDto(
+    string CountryCode, bool IsEnabled, DateOnly? EffectiveFrom, Guid? EnabledByUserId, DateTime? EnabledAtUtc,
+    Guid? DisabledByUserId, DateTime? DisabledAtUtc);
+
+public sealed record EnableStatutoryPayrollRequest(DateOnly EffectiveFrom);
+public sealed record StatutoryReadinessDto(string CountryCode, DateOnly AsOf, bool IsReady, IReadOnlyList<string> Issues);
+
+public sealed record ContributionBaseClassificationRequest(
+    Guid ItemDefinitionId, string BaseCategory, bool IsIncluded, DateOnly EffectiveFrom, DateOnly? EffectiveTo,
+    [Required, StringLength(500)] string SourceReference);
+
+public sealed record ContributionBaseClassificationDto(
+    Guid Id, Guid ItemDefinitionId, string CountryCode, string BaseCategory, bool IsIncluded,
+    DateOnly EffectiveFrom, DateOnly? EffectiveTo, string SourceReference, bool IsActive);
+
 public sealed record PayrollAdjustmentRequest(
     Guid EmployeeId, Guid PayrollPeriodId, Guid ItemDefinitionId, decimal Amount, [Required, StringLength(500)] string Reason);
 
 public sealed record PayrollAdjustmentDto(
     Guid Id, Guid EmployeeId, Guid PayrollPeriodId, Guid ItemDefinitionId, decimal Amount, string Reason,
-    Guid CreatedBy, DateTime CreatedAtUtc, bool IsCancelled);
+    Guid CreatedBy, DateTime CreatedAtUtc, bool IsCancelled,
+    string? Source = null, DateOnly? EventDate = null, decimal? BasisAmount = null, decimal? Divisor = null, decimal? Rate = null, int? RuleVersion = null)
+{
+    public bool IsManaged => Source is not null;
+}
+
+public sealed record CommissionRequest(
+    Guid EmployeeId, Guid PayrollPeriodId, DateOnly CommissionDate, decimal Amount, [StringLength(500)] string? Reason);
+
+public sealed record HolidayPremiumRequest(Guid EmployeeId, Guid PayrollPeriodId, DateOnly HolidayDate, [StringLength(500)] string? Reason);
+
+public sealed record PublicHolidayRequest(
+    DateOnly Date, [Required, StringLength(200)] string Name, [Required, StringLength(500)] string SourceReference);
+
+public sealed record PublicHolidayDto(Guid Id, string CountryCode, DateOnly Date, string Name, string SourceReference, bool IsActive);
 
 // ---- Payroll runs ----
 public sealed record CreatePayrollRunRequest(Guid PayrollPeriodId);

@@ -27,6 +27,8 @@ builder.Host.UseDefaultServiceProvider((_, options) =>
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration, builder.Environment.IsDevelopment());
 builder.Services.Configure<AuthSettings>(builder.Configuration.GetSection("Auth"));
+builder.Services.Configure<Payroll.Application.Countries.HolidayPremiumOptions>(
+    builder.Configuration.GetSection(Payroll.Application.Countries.HolidayPremiumOptions.SectionName));
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentUser, HttpCurrentUser>();
 
@@ -98,7 +100,9 @@ else
 app.UseAuthentication();
 app.UseAuthorization();
 
-var api = app.MapGroup("/api/v1").AddEndpointFilter<ValidationFilter>();
+var api = app.MapGroup("/api/v1")
+    .AddEndpointFilter<PasswordChangeRequiredFilter>()
+    .AddEndpointFilter<ValidationFilter>();
 api.MapAuthEndpoints();
 api.MapCompanyEndpoints();
 api.MapPeopleEndpoints();

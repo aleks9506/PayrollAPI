@@ -40,6 +40,13 @@ Payroll runs support explicit, per-company and per-country statutory payroll opt
 
 The API exposes configuration and readiness operations under `/api/v1/companies/{companyId}/statutory-payroll`, including `readiness`, `enable`, `disable`, and contribution-base classification management.
 
+### Commissions and holiday premium
+
+- **Commissions** (`POST/PUT /adjustments/commissions`): a period-specific `Comisiones` earning (item `COMMISSION`) that never changes the employee's base salary. Whether it counts toward a statutory contribution base is decided only by the pay-item classification; if unclassified, calculation is blocked when statutory payroll is enabled.
+- **Holiday premium** (`POST /adjustments/holiday-premiums`, Razor page *Payroll → Holiday premium*): item `CO.HOLYDAYS`, amount `BaseSalary / 30 × 0.90` (decimal, COP rounding) read from the `HolidayPremium` configuration section (`Divisor`, `Rate`; in `Payroll.ApiService\appsettings.json`, no code defaults). Each premium stores the values used, so changing them never alters existing adjustments. The formula is a **user-provided business rule that needs payroll-specialist validation**, not verified law.
+- **Holiday calendar** (`/public-holidays`): no holiday list ships with the app. Payroll/Administrator users configure each date with an official source reference; the API accepts a premium only for an active configured holiday inside the period.
+- Both flows require Payroll or Administrator, an open period, and no submitted/approved/closed run; every change is audited.
+
 ## Planned architecture
 
     src/

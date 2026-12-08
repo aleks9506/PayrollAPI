@@ -412,3 +412,76 @@ Do not change unrelated code. Do not modify files unless the user asks you to im
 --
 see agent
 .github/agents/integration-scenario-mapper.agent.md
+
+6
+
+Implement two new Payroll features in the existing application: manual commissions and a Colombia public-holiday premium.
+
+## Read first
+
+Inspect the repository and use @payroll-dotnet-architecture-guardian-agent.md as project context. Read the applicable project instructions, README, and existing payroll design documents. Trace the current implementation across:
+
+- ASP.NET Core Razor Pages in `Payroll.Web`
+- Minimal API endpoints in `Payroll.ApiService`
+- Application and Domain layers
+- Entity Framework Core and Infrastructure
+- .NET Aspire AppHost and ServiceDefaults
+
+Follow existing naming, authorization, API, persistence, adjustment, audit, and UI patterns. Do not replace existing architecture or modify unrelated code.
+
+## Feature 1: Manual commissions
+
+Allow an authorized user to manually add a commission for an employee and payroll period.
+
+- Represent the commission as a payroll adjustment/earning line with the display name `Comisiones`.
+- Follow the repository’s existing pay-item code conventions.
+- Associate each entry with the company, employee, payroll period, date, amount, creator, and audit information as supported by the existing model.
+- Validate that the employee and period belong to the selected company, the amount is valid, and the payroll run is in a state that accepts adjustments.
+- Include the commission in the payroll run’s earnings and totals.
+- Do not overwrite or permanently change the employee’s contractual `BaseSalary`; this is a period-specific payroll earning.
+- Respect the existing country-specific contribution-base configuration. Do not assume or hard-code whether commissions belong in a statutory contribution base. If that classification is required but missing, report or block the calculation according to existing validation patterns.
+- Restrict creation and editing to the appropriate roles. Preserve audit history and prevent changes after payroll closeout.
+
+Add or adapt the relevant Razor Page for creating and reviewing commission adjustments. Prefer integrating with the existing adjustments page if that matches the current UI patterns.
+
+## Feature 2: Colombia public-holiday premium
+
+Add a dedicated Razor Page that lets an authorized user select a Colombian public holiday in the current calendar month and add a payroll adjustment for it.
+
+- Use the Colombia time zone (`America/Bogota`) when determining the current month.
+- Display a graphical month calendar. Only dates in the current month may be shown or selected; do not allow navigating to another month.
+- Highlight Colombian public holidays in red and all other dates in black.
+- Allow the user to select only dates recognized as Colombian public holidays for that month. Disable or reject non-holiday dates in this workflow.
+- Use an existing holiday-calendar provider or authoritative configured holiday data if available. Do not hard-code a one-year-only holiday list. If there is no reliable source in the repository, identify the missing source and make the holiday calendar configurable or effective-dated rather than inventing dates.
+- Use an accessible calendar control with keyboard navigation, labels, focus states, and an explanation of the color meaning. Reuse an existing calendar component if available; otherwise implement a suitable accessible calendar grid. Do not rely on an unstyleable native date picker if it cannot render holidays in red.
+- The API must validate that the submitted date is an official configured Colombian public holiday. Client-side highlighting is not a security or validation boundary.
+- For each selected holiday, calculate the additional amount using this user-provided rule:
+
+  `EmployeeBaseSalary / 30 × 0.90`
+
+- Add the calculated amount to the payroll run as a distinct earning/adjustment item with the exact code `CO.HOLYDAYS`.
+- Do not modify the employee’s permanent `BaseSalary`. Preserve the selected holiday date, calculation inputs, applied percentage, amount, and creator for auditability.
+- Use the application’s `decimal` money handling and rounding rules. Do not use floating-point arithmetic.
+- Support the workflow only while the payroll period/run accepts adjustments; prevent silent modification after closeout.
+
+Treat the 90% formula as a user-provided business rule that requires payroll-specialist validation before production use. Do not represent it as verified Colombian law or silently substitute a different percentage. Keep the percentage configurable or versioned if that matches the existing statutory-rule architecture.
+
+## API and architecture requirements
+
+- Implement the full flow through the existing layers: request/response contract, endpoint, application service/use case, domain validation, persistence, audit, and Razor UI.
+- Reuse the current payroll-adjustment model and endpoints where appropriate. Add a migration only if the existing model cannot represent these adjustment types or required holiday metadata.
+- If a holiday-calendar endpoint is needed, follow the existing company-scoped API route and authorization conventions. Do not invent a parallel API style.
+- Keep Razor PageModels thin and call the API through the existing typed API client/services. Do not query EF Core directly from the web project or calculate payroll in the UI.
+- Enforce company and role authorization server-side for every operation.
+- Return and display validation errors consistently with the project’s existing ProblemDetails and form-validation patterns.
+- Preserve payroll-run state rules, calculation snapshots, contribution-base settings, and immutable closed-run behavior.
+- Do not log tokens, sensitive employee data, or payroll amounts unnecessarily.
+
+## Deliverables
+
+1. Implement the commission adjustment workflow.
+2. Implement the new current-month holiday-selection page and holiday premium workflow.
+3. Update the API, application/domain logic, persistence, and Aspire wiring only where required by the existing design.
+4. Update relevant project documentation and API request examples if endpoint contracts change.
+5. Summarize files changed, the formula used, authorization/state checks, holiday-calendar source, migration details, and any assumptions or items requiring payroll-specialist confirmation.
+6. Do not add or run tests unless explicitly requested; follow repository instructions and report any verification performed.

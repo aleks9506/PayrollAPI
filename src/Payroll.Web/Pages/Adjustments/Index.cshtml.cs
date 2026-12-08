@@ -10,10 +10,13 @@ public sealed class IndexModel(IPayrollSetupApi setup, IPeopleApi people) : Payr
 {
     [BindProperty(SupportsGet = true)] public int PageNumber { get; set; } = 1;
     [BindProperty(SupportsGet = true)] public Guid? Edit { get; set; }
+    [BindProperty(SupportsGet = true)] public Guid? EditCommission { get; set; }
     [BindProperty(SupportsGet = true)] public Guid? PeriodId { get; set; }
 
     [BindProperty]
     public PayrollAdjustmentRequest Input { get; set; } = new(Guid.Empty, Guid.Empty, Guid.Empty, 0m, "");
+
+    public CommissionRequest Commission { get; private set; } = new(Guid.Empty, Guid.Empty, DateOnly.FromDateTime(DateTime.Today), 0m, null);
 
     public PagedResult<PayrollAdjustmentDto> Result { get; private set; } = new([], 1, 25, 0);
     public IReadOnlyList<SelectListItem> Employees { get; private set; } = [];
@@ -31,6 +34,37 @@ public sealed class IndexModel(IPayrollSetupApi setup, IPeopleApi people) : Payr
             var a = await setup.AdjustmentAsync(id, Ct);
             Input = new PayrollAdjustmentRequest(a.EmployeeId, a.PayrollPeriodId, a.ItemDefinitionId, a.Amount, a.Reason);
         }
+        else if (EditCommission is { } cid)
+        {
+            var a = await setup.AdjustmentAsync(cid, Ct);
+            Commission = new CommissionRequest(a.EmployeeId, a.PayrollPeriodId, a.EventDate ?? Commission.CommissionDate, a.Amount, a.Reason);
+        }
+    }
+
+    public async Task<IActionResult> OnPostSaveCommissionAsync([Bind(Prefix = nameof(Commission))] CommissionRequest commission)
+    {
+        Commission = commission;
+        // The generic adjustment form shares this page's model state; clear its fields since they are not part of this post.
+        ModelState.Clear();
+        // Re-validate only the Commission form
+        if (!TryValidateModel(Commission, nameof(Commission)))
+        {
+            await LoadAsync();
+            return Page();
+        }
+
+        if (await TryAsync(async () =>
+            {
+                if (EditCommission is { } id) await setup.UpdateCommissionAsync(id, commission, Ct);
+                else await setup.CreateCommissionAsync(commission, Ct);
+            }, nameof(Commission)))
+        {
+            Success = "Commission saved.";
+            return RedirectToPage(new { periodId = PeriodId });
+        }
+
+        await LoadAsync();
+        return Page();
     }
 
     public async Task<IActionResult> OnPostSaveAsync()

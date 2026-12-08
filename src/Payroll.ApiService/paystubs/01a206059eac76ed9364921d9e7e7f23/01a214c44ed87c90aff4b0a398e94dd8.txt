@@ -1,0 +1,9 @@
+PAY STUB
+Employee number: 001
+Run: 1 (01a214b9-99ab-79ea-ab64-9049d98b3259)
+
+Earning                BASE_SALARY             2,000,000.00 COP
+
+Gross earnings: 2,000,000.00
+Employee deductions: 0.00
+Net pay: 2,000,000.00

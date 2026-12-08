@@ -17,6 +17,13 @@ internal static class AuthEndpoints
         g.MapPost("/refresh", async (RefreshRequest request, IAuthService auth, CancellationToken ct) =>
             TypedResults.Ok(await auth.RefreshAsync(request, ct))).AllowAnonymous();
 
+        g.MapPost("/change-password", async (
+            ChangePasswordRequest request, IAuthService auth, CancellationToken ct) =>
+        {
+            await auth.ChangePasswordAsync(request, ct);
+            return TypedResults.NoContent();
+        });
+
         g.MapPost("/logout", async (LogoutRequest request, IAuthService auth, CancellationToken ct) =>
         {
             await auth.RevokeRefreshTokenAsync(request, ct);
@@ -60,6 +67,9 @@ internal static class CompanyEndpoints
         });
         members.MapPut("/{userId:guid}", async (Guid companyId, Guid userId, UpdateMembershipRequest request, ICompanyMembershipService s, CancellationToken ct) =>
             TypedResults.Ok(await s.UpdateRoleAsync(companyId, userId, request, ct)));
+        members.MapPost("/{userId:guid}/temporary-password", async (
+            Guid companyId, Guid userId, ICompanyMembershipService s, CancellationToken ct) =>
+            TypedResults.Ok(await s.ResetPasswordAsync(companyId, userId, ct)));
         members.MapDelete("/{userId:guid}", async (Guid companyId, Guid userId, ICompanyMembershipService s, CancellationToken ct) =>
         {
             await s.RemoveUserAsync(companyId, userId, ct);

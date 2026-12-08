@@ -17,6 +17,38 @@
     <dt class="col-sm-3">USD rate snapshot</dt><dd class="col-sm-9">@(Model.Run.UsdExchangeRate is { } r ? $"{r:0.########} (rate date {Fmt.Date(Model.Run.UsdExchangeRateDate)})" : "—")</dd>
 </dl>
 
+<div class="alert @(Model.StatutoryEffectiveForPeriod && Model.StatutoryReadiness?.IsReady == true ? "alert-success" : "alert-warning")">
+    <strong>Statutory deductions</strong>
+    @if (Model.StatutoryConfiguration is not { IsEnabled: true })
+    {
+        <div>Disabled for this company. Health and pension deductions will not be added to this run.</div>
+    }
+    else if (!Model.StatutoryEffectiveForPeriod)
+    {
+        <div>Enabled from @Fmt.Date(Model.StatutoryConfiguration.EffectiveFrom), which is after this period ends. Deductions will not be added to this run.</div>
+    }
+    else if (Model.StatutoryReadiness is null)
+    {
+        <div>Enabled for this period. A payroll administrator must check readiness before calculation.</div>
+    }
+    else if (!Model.StatutoryReadiness.IsReady)
+    {
+        <div>Not ready for this period; calculation will be blocked until the configuration issues are fixed.</div>
+        <ul class="mb-0">
+            @foreach (var issue in Model.StatutoryReadiness.Issues) { <li>@issue</li> }
+        </ul>
+    }
+    else
+    {
+        <div>Enabled and ready for this period. Statutory deductions will be generated when the run is calculated.</div>
+    }
+
+    @if (Model.Run.Status != PayrollRunStatus.Draft && Model.StatutoryEffectiveForPeriod)
+    {
+        <div class="mt-1">Existing calculated lines do not update automatically. Recalculate an eligible run to refresh them; a closed run cannot be changed.</div>
+    }
+</div>
+
 @if (Model.HasActions)
 {
     <div class="card mb-4">
@@ -48,7 +80,7 @@
 }
 
 <h2 class="h5">Calculated lines</h2>
-<p class="text-muted small">All amounts are supplied by the API; this page does not calculate payroll. Totals below are sums of the lines on this page only.</p>
+<p class="text-muted small">Deduction amounts are shown as negatives. All amounts are supplied by the API; totals below are sums of the lines on this page only.</p>
 @if (Model.Lines.Items.Count == 0)
 {
     <p class="text-muted">No lines. Calculate the run to generate them.</p>
@@ -67,7 +99,7 @@ else
                 <td class="money">@(l.Quantity is { } q ? Fmt.Number(q) : "—")</td>
                 <td class="money">@(l.Rate is { } rt ? Fmt.Number(rt) : "—")</td>
                 <td class="money">@Fmt.Money(l.CalculationBasis)</td>
-                <td class="money">@Fmt.Money(l.Amount)</td>
+                <td class="money">@Fmt.Money(Model.SignedAmount(l.Category, l.Amount))</td>
                 <td>@l.Currency</td>
             </tr>
         }

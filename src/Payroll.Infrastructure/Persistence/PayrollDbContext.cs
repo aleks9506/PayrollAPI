@@ -31,6 +31,7 @@ public sealed class PayrollDbContext(DbContextOptions<PayrollDbContext> options,
     public DbSet<CompanyStatutoryConfiguration> CompanyStatutoryConfigurations => Set<CompanyStatutoryConfiguration>();
     public DbSet<PayItemContributionBaseClassification> PayItemContributionBaseClassifications => Set<PayItemContributionBaseClassification>();
     public DbSet<PayrollAdjustment> PayrollAdjustments => Set<PayrollAdjustment>();
+    public DbSet<PublicHoliday> PublicHolidays => Set<PublicHoliday>();
     public DbSet<PayrollRun> PayrollRuns => Set<PayrollRun>();
     public DbSet<PayrollLine> PayrollLines => Set<PayrollLine>();
     public DbSet<PayrollRunRule> PayrollRunRules => Set<PayrollRunRule>();

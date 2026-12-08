@@ -31,6 +31,10 @@ public static class DependencyInjection
         services.AddScoped<IPayrollItemDefinitionService, PayrollItemDefinitionService>();
         services.AddScoped<IPayrollRuleService, PayrollRuleService>();
         services.AddScoped<IPayrollAdjustmentService, PayrollAdjustmentService>();
+        services.AddScoped<AdjustmentWorkflowSupport>();
+        services.AddScoped<ICommissionService, CommissionService>();
+        services.AddScoped<IPublicHolidayService, PublicHolidayService>();
+        services.AddScoped<IHolidayPremiumService, HolidayPremiumService>();
         services.AddScoped<IPayrollRunService, PayrollRunService>();
         services.AddScoped<IStatutoryReadinessService, StatutoryReadinessService>();
         services.AddScoped<IStatutoryPayrollEngine, StatutoryPayrollEngine>();

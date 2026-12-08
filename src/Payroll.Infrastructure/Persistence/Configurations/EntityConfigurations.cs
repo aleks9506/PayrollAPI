@@ -33,6 +33,7 @@ internal sealed class UserAccountConfiguration : IEntityTypeConfiguration<UserAc
         b.Property(x => x.Email).HasMaxLength(320);
         b.Property(x => x.DisplayName).HasMaxLength(200);
         b.Property(x => x.PasswordHash).HasMaxLength(500);
+        b.Property(x => x.MustChangePassword).HasDefaultValue(false);
         b.HasIndex(x => x.Email).IsUnique();
     }
 }
@@ -224,11 +225,36 @@ internal sealed class PayrollAdjustmentConfiguration : IEntityTypeConfiguration<
         b.ToTable("payroll_adjustments");
         b.Property(x => x.Amount).Money();
         b.Property(x => x.Reason).HasMaxLength(500);
+        b.Property(x => x.Source).HasMaxLength(50);
+        b.Property(x => x.BasisAmount).HasPrecision(18, 2);
+        b.Property(x => x.Divisor).HasPrecision(18, 4);
+        b.Property(x => x.Rate).HasPrecision(18, 8);
         b.Property(x => x.RowVersion).IsRowVersion();
         b.HasOne<Employee>().WithMany().HasForeignKey(x => x.EmployeeId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<PayrollPeriod>().WithMany().HasForeignKey(x => x.PayrollPeriodId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<PayrollItemDefinition>().WithMany().HasForeignKey(x => x.ItemDefinitionId).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(x => new { x.CompanyId, x.PayrollPeriodId });
+        // One active holiday premium per employee and holiday, enforced by the database as well as the service.
+        b.HasIndex(x => new { x.CompanyId, x.EmployeeId, x.EventDate })
+            .IsUnique()
+            .HasFilter("\"Source\" = 'HolidayPremium' AND NOT \"IsCancelled\"")
+            .HasDatabaseName("ux_payroll_adjustments_active_holiday_premium");
+    }
+}
+
+internal sealed class PublicHolidayConfiguration : IEntityTypeConfiguration<PublicHoliday>
+{
+    public void Configure(EntityTypeBuilder<PublicHoliday> b)
+    {
+        b.ToTable("public_holidays");
+        b.Property(x => x.CountryCode).HasMaxLength(2);
+        b.Property(x => x.Name).HasMaxLength(200);
+        b.Property(x => x.SourceReference).HasMaxLength(500);
+        b.HasOne<Company>().WithMany().HasForeignKey(x => x.CompanyId).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(x => new { x.CompanyId, x.CountryCode, x.Date })
+            .IsUnique()
+            .HasFilter("\"IsActive\"")
+            .HasDatabaseName("ux_public_holidays_active_date");
     }
 }
 

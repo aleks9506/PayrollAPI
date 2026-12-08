@@ -82,6 +82,37 @@ internal static class PayrollSetupEndpoints
             await s.CancelAsync(companyId, adjustmentId, ct);
             return TypedResults.NoContent();
         });
+        adjustments.MapPost("/commissions", async (Guid companyId, CommissionRequest request, ICommissionService s, CancellationToken ct) =>
+        {
+            var created = await s.CreateAsync(companyId, request, ct);
+            return TypedResults.Created($"/api/v1/companies/{companyId}/adjustments/{created.Id}", created);
+        });
+        adjustments.MapPut("/commissions/{adjustmentId:guid}", async (Guid companyId, Guid adjustmentId, CommissionRequest request, ICommissionService s, CancellationToken ct) =>
+            TypedResults.Ok(await s.UpdateAsync(companyId, adjustmentId, request, ct)));
+        adjustments.MapPost("/holiday-premiums", async (Guid companyId, HolidayPremiumRequest request, IHolidayPremiumService s, CancellationToken ct) =>
+        {
+            var created = await s.CreateAsync(companyId, request, ct);
+            return TypedResults.Created($"/api/v1/companies/{companyId}/adjustments/{created.Id}", created);
+        });
+
+        var holidays = api.MapGroup("/companies/{companyId:guid}/public-holidays").WithTags("Public holidays");
+        holidays.MapGet("/", async (Guid companyId, int year, int month, IPublicHolidayService s, CancellationToken ct) =>
+            TypedResults.Ok(await s.ListAsync(companyId, year, month, ct)));
+        holidays.MapPost("/", async (Guid companyId, PublicHolidayRequest request, IPublicHolidayService s, CancellationToken ct) =>
+        {
+            var created = await s.AddAsync(companyId, request, ct);
+            return TypedResults.Created($"/api/v1/companies/{companyId}/public-holidays?year={created.Date.Year}&month={created.Date.Month}", created);
+        });
+        holidays.MapDelete("/{holidayId:guid}", async (Guid companyId, Guid holidayId, IPublicHolidayService s, CancellationToken ct) =>
+        {
+            await s.DeactivateAsync(companyId, holidayId, ct);
+            return TypedResults.NoContent();
+        });
+        holidays.MapPost("/sync-calendar", async (Guid companyId, int year, int month, IPublicHolidayService s, CancellationToken ct) =>
+        {
+            var synced = await s.SyncFromCalendarAsync(companyId, year, month, ct);
+            return TypedResults.Ok(synced);
+        });
     }
 }
 

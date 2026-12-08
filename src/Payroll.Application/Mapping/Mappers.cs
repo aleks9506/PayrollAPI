@@ -8,7 +8,8 @@ public static class Mappers
     public static CompanyDto ToDto(this Company c) =>
         new(c.Id, c.LegalName, c.TaxId, c.CountryCode, c.BaseCurrency, c.TimeZone, c.IsActive, c.CreatedAtUtc);
 
-    public static MembershipDto ToDto(this CompanyMembership m) => new(m.Id, m.CompanyId, m.UserId, m.Role, m.IsActive);
+    public static MembershipDto ToDto(this CompanyMembership m, string userDisplayName, string userEmail) =>
+        new(m.Id, m.CompanyId, m.UserId, userDisplayName, userEmail, m.Role, m.IsActive);
 
     public static TeamDto ToDto(this Team t) => new(t.Id, t.Name, t.IsActive);
 
@@ -33,7 +34,10 @@ public static class Mappers
         r.Id, r.CountryCode, r.RuleType, r.ParametersJson, r.EffectiveFrom, r.EffectiveTo, r.SourceReference, r.Version, r.IsDraft, r.IsActive);
 
     public static PayrollAdjustmentDto ToDto(this PayrollAdjustment a) => new(
-        a.Id, a.EmployeeId, a.PayrollPeriodId, a.ItemDefinitionId, a.Amount, a.Reason, a.CreatedBy, a.CreatedAtUtc, a.IsCancelled);
+        a.Id, a.EmployeeId, a.PayrollPeriodId, a.ItemDefinitionId, a.Amount, a.Reason, a.CreatedBy, a.CreatedAtUtc, a.IsCancelled,
+        a.Source, a.EventDate, a.BasisAmount, a.Divisor, a.Rate, a.RuleVersion);
+
+    public static PublicHolidayDto ToDto(this PublicHoliday h) => new(h.Id, h.CountryCode, h.Date, h.Name, h.SourceReference, h.IsActive);
 
     public static PayrollRunDto ToDto(this PayrollRun r) => new(
         r.Id, r.PayrollPeriodId, r.RunNumber, r.Status, r.CreatedBy, r.CreatedAtUtc, r.CalculatedAtUtc, r.ApprovedAtUtc,
