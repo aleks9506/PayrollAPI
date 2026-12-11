@@ -28,7 +28,7 @@ public static class EmployeeDataAccess
 
 public interface IVacationService
 {
-    Task<VacationBalanceDto> GetBalanceAsync(Guid companyId, Guid employeeId, CancellationToken ct);
+    Task<VacationBalanceDto> GetBalanceAsync(Guid companyId, Guid employeeId, DateOnly? asOfDate, CancellationToken ct);
     Task<PagedResult<VacationTransactionDto>> ListTransactionsAsync(Guid companyId, Guid employeeId, PageRequest page, CancellationToken ct);
     Task<VacationTransactionDto> CreateAdjustmentAsync(Guid companyId, Guid employeeId, VacationAdjustmentRequest request, CancellationToken ct);
     Task<VacationTransactionDto> RecordUsageAsync(Guid companyId, Guid employeeId, VacationUsageRequest request, CancellationToken ct);
@@ -39,20 +39,38 @@ public sealed class VacationService(
     ICompanyAccessService access,
     IVacationRepository vacations,
     IEmployeeRepository employees,
-    IPayrollRuleRepository rules,
+    ICompanyRepository companies,
     IAuditService audit,
     IUnitOfWork unitOfWork) : IVacationService
 {
-    public const string AccrualRuleType = "VacationAccrual";
-
     private static readonly CompanyRole[] Managers =
         [CompanyRole.Administrator, CompanyRole.HumanResources, CompanyRole.Payroll];
 
-    public async Task<VacationBalanceDto> GetBalanceAsync(Guid companyId, Guid employeeId, CancellationToken ct)
+    public async Task<VacationBalanceDto> GetBalanceAsync(
+        Guid companyId, Guid employeeId, DateOnly? asOfDate, CancellationToken ct)
     {
         await access.RequireAsync(employees, companyId, employeeId, ct);
+        var employee = await EnsureEmployeeAsync(companyId, employeeId, ct);
+        var effectiveAsOfDate = asOfDate ?? DateOnly.FromDateTime(DateTime.UtcNow);
         var balance = await vacations.GetBalanceAsync(companyId, employeeId, ct);
-        return balance?.ToDto() ?? new VacationBalanceDto(employeeId, default, 0, 0, 0);
+        var totals = await vacations.GetTransactionTotalsAsync(companyId, employeeId, ct);
+        var lastAccrualDate = await vacations.GetLastAccrualDateAsync(companyId, employeeId, ct);
+        var projectionStart = lastAccrualDate ?? employee.HireDate;
+        var countryCode = (await companies.GetByIdAsync(companyId, ct))?.CountryCode
+            ?? throw new NotFoundException("Company", companyId);
+        var configurations = await vacations.ListConfigurationsForPeriodAsync(
+            companyId, countryCode, projectionStart, effectiveAsOfDate, ct);
+        var projected = VacationAccrualCalculator.Calculate(projectionStart, effectiveAsOfDate, configurations);
+        var accrued = totals.AccruedDays + totals.AdjustmentDays + projected;
+        var used = totals.UsedDays;
+
+        if (balance is not null && totals is { AccruedDays: 0m, UsedDays: 0m, AdjustmentDays: 0m })
+        {
+            accrued = balance.AccruedDays + projected;
+            used = balance.UsedDays;
+        }
+
+        return new VacationBalanceDto(employeeId, effectiveAsOfDate, accrued, used, accrued - used);
     }
 
     public async Task<PagedResult<VacationTransactionDto>> ListTransactionsAsync(
@@ -91,31 +109,27 @@ public sealed class VacationService(
     }
 
     /// <summary>
-    /// Accrues days since the last accrual (or hire date) using the effective 'VacationAccrual' rule, which must
-    /// define 'daysPerYear' and 'dayCountBasis'. No entitlement is hard-coded.
+    /// Accrues days since the last accrual (or hire date) using effective-dated vacation entitlement
+    /// configuration. No entitlement is hard-coded.
     /// </summary>
     public async Task<VacationTransactionDto> AccrueAsync(Guid companyId, Guid employeeId, AccrueVacationRequest request, CancellationToken ct)
     {
         await access.RequireAsync(companyId, Managers, ct);
         var employee = await EnsureEmployeeAsync(companyId, employeeId, ct);
 
-        var rule = (await rules.ListEffectiveAsync(companyId, request.AsOfDate, ct))
-            .Where(r => r.RuleType == AccrualRuleType)
-            .OrderByDescending(r => r.Version)
-            .FirstOrDefault()
-            ?? throw new Payroll.Domain.Common.MissingConfigurationException(
-                $"No published '{AccrualRuleType}' rule is effective on {request.AsOfDate:yyyy-MM-dd}.");
-
-        var (daysPerYear, basis) = ReadRule(rule);
         var from = await vacations.GetLastAccrualDateAsync(companyId, employeeId, ct) ?? employee.HireDate;
-        var elapsed = request.AsOfDate.DayNumber - from.DayNumber;
-        if (elapsed <= 0)
+        if (request.AsOfDate <= from)
         {
             throw new ConflictException("There is nothing to accrue for the requested date.");
         }
 
-        var days = Math.Round(daysPerYear * elapsed / basis, 4, MidpointRounding.AwayFromZero);
-        return await ApplyAsync(companyId, employeeId, VacationTransactionType.Accrual, days, request.AsOfDate, $"Rule {rule.RuleType} v{rule.Version}", ct);
+        var countryCode = (await companies.GetByIdAsync(companyId, ct))?.CountryCode
+            ?? throw new NotFoundException("Company", companyId);
+        var configurations = await vacations.ListConfigurationsForPeriodAsync(
+            companyId, countryCode, from, request.AsOfDate, ct);
+        var days = VacationAccrualCalculator.Calculate(from, request.AsOfDate, configurations);
+        return await ApplyAsync(companyId, employeeId, VacationTransactionType.Accrual, days, request.AsOfDate,
+            "Configured vacation entitlement", ct);
     }
 
     private async Task<VacationTransactionDto> ApplyAsync(
@@ -148,17 +162,6 @@ public sealed class VacationService(
     private async Task<Employee> EnsureEmployeeAsync(Guid companyId, Guid employeeId, CancellationToken ct) =>
         await employees.GetByIdAsync(companyId, employeeId, ct) ?? throw new NotFoundException("Employee", employeeId);
 
-    private static (decimal DaysPerYear, decimal Basis) ReadRule(PayrollRule rule)
-    {
-        var daysPerYear = Calculation.RuleParameters.GetDecimal(rule, "daysPerYear");
-        var basis = Calculation.RuleParameters.GetDecimal(rule, "dayCountBasis");
-        if (basis <= 0)
-        {
-            throw new Payroll.Domain.Common.MissingConfigurationException("'dayCountBasis' must be greater than zero.");
-        }
-
-        return (daysPerYear, basis);
-    }
 }
 
 public interface IExchangeRateService
@@ -273,5 +276,110 @@ public sealed class AuditQueryService(ICompanyAccessService access, IAuditEventR
     {
         await access.RequireAsync(companyId, CompanyRoles.Administrators, ct);
         return (await events.GetByIdAsync(companyId, id, ct) ?? throw new NotFoundException("AuditEvent", id)).ToDto();
+    }
+}
+
+public interface IVacationEntitlementConfigurationService
+{
+    Task<VacationEntitlementConfigurationDto> GetByIdAsync(Guid companyId, Guid id, CancellationToken ct);
+    Task<PagedResult<VacationEntitlementConfigurationDto>> ListAsync(Guid companyId, PageRequest page, CancellationToken ct);
+    Task<VacationEntitlementConfigurationDto> CreateAsync(Guid companyId, CreateVacationEntitlementConfigurationRequest request, CancellationToken ct);
+    Task<VacationEntitlementConfigurationDto> UpdateAsync(Guid companyId, Guid id, UpdateVacationEntitlementConfigurationRequest request, CancellationToken ct);
+    Task DeleteAsync(Guid companyId, Guid id, CancellationToken ct);
+}
+
+public sealed class VacationEntitlementConfigurationService(
+    ICompanyAccessService access,
+    IVacationRepository vacations,
+    IAuditService audit,
+    IUnitOfWork unitOfWork) : IVacationEntitlementConfigurationService
+{
+    private static readonly CompanyRole[] Administrators = [CompanyRole.Administrator, CompanyRole.HumanResources];
+
+    public async Task<VacationEntitlementConfigurationDto> GetByIdAsync(Guid companyId, Guid id, CancellationToken ct)
+    {
+        await access.RequireAsync(companyId, CompanyRoles.Staff, ct);
+        return (await vacations.GetConfigurationByIdAsync(companyId, id, ct) ??
+            throw new NotFoundException("VacationEntitlementConfiguration", id)).ToDto();
+    }
+
+    public async Task<PagedResult<VacationEntitlementConfigurationDto>> ListAsync(Guid companyId, PageRequest page, CancellationToken ct)
+    {
+        await access.RequireAsync(companyId, CompanyRoles.Staff, ct);
+        return (await vacations.ListConfigurationsAsync(companyId, page, ct)).Map(c => c.ToDto());
+    }
+
+    public async Task<VacationEntitlementConfigurationDto> CreateAsync(
+        Guid companyId, CreateVacationEntitlementConfigurationRequest request, CancellationToken ct)
+    {
+        await access.RequireAsync(companyId, Administrators, ct);
+        Validate(request);
+
+        if (request.EffectiveTo.HasValue && request.EffectiveTo < request.EffectiveFrom)
+        {
+            throw new RequestValidationException(nameof(request.EffectiveTo), "EffectiveTo must not be before EffectiveFrom.");
+        }
+
+        var config = new VacationEntitlementConfiguration
+        {
+            CompanyId = companyId,
+            CountryCode = request.CountryCode,
+            EntitlementDays = request.EntitlementDays,
+            Unit = request.Unit,
+            EffectiveFrom = request.EffectiveFrom,
+            EffectiveTo = request.EffectiveTo,
+            IsActive = true,
+            CreatedAtUtc = DateTime.UtcNow
+        };
+
+        await vacations.AddConfigurationAsync(config, ct);
+        await audit.RecordAsync(companyId, "VacationEntitlementConfiguration.Created", nameof(VacationEntitlementConfiguration), config.Id, null, ct);
+        await unitOfWork.SaveChangesAsync(ct);
+        return config.ToDto();
+    }
+
+    public async Task<VacationEntitlementConfigurationDto> UpdateAsync(
+        Guid companyId, Guid id, UpdateVacationEntitlementConfigurationRequest request, CancellationToken ct)
+    {
+        await access.RequireAsync(companyId, Administrators, ct);
+        var config = await vacations.GetConfigurationByIdAsync(companyId, id, ct) ??
+            throw new NotFoundException("VacationEntitlementConfiguration", id);
+
+        config.EntitlementDays = request.EntitlementDays;
+        config.EffectiveTo = request.EffectiveTo;
+        config.IsActive = request.IsActive;
+
+        if (config.EffectiveTo.HasValue && config.EffectiveTo < config.EffectiveFrom)
+        {
+            throw new RequestValidationException(nameof(request.EffectiveTo), "EffectiveTo must not be before EffectiveFrom.");
+        }
+
+        await audit.RecordAsync(companyId, "VacationEntitlementConfiguration.Updated", nameof(VacationEntitlementConfiguration), id, null, ct);
+        await unitOfWork.SaveChangesAsync(ct);
+        return config.ToDto();
+    }
+
+    public async Task DeleteAsync(Guid companyId, Guid id, CancellationToken ct)
+    {
+        await access.RequireAsync(companyId, Administrators, ct);
+        var config = await vacations.GetConfigurationByIdAsync(companyId, id, ct) ??
+            throw new NotFoundException("VacationEntitlementConfiguration", id);
+
+        vacations.RemoveConfiguration(config);
+        await audit.RecordAsync(companyId, "VacationEntitlementConfiguration.Deleted", nameof(VacationEntitlementConfiguration), id, null, ct);
+        await unitOfWork.SaveChangesAsync(ct);
+    }
+
+    private static void Validate(CreateVacationEntitlementConfigurationRequest request)
+    {
+        if (request.EntitlementDays <= 0)
+        {
+            throw new RequestValidationException(nameof(request.EntitlementDays), "Entitlement days must be greater than zero.");
+        }
+
+        if (string.IsNullOrWhiteSpace(request.Unit))
+        {
+            throw new RequestValidationException(nameof(request.Unit), "Unit is required.");
+        }
     }
 }

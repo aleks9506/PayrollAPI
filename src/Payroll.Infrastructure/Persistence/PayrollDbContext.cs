@@ -21,6 +21,7 @@ public sealed class PayrollDbContext(DbContextOptions<PayrollDbContext> options,
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
     public DbSet<Team> Teams => Set<Team>();
     public DbSet<Representative> Representatives => Set<Representative>();
+    public DbSet<Department> Departments => Set<Department>();
     public DbSet<Employee> Employees => Set<Employee>();
     public DbSet<PaySchedule> PaySchedules => Set<PaySchedule>();
     public DbSet<EmployeePaySchedule> EmployeePaySchedules => Set<EmployeePaySchedule>();
@@ -38,6 +39,7 @@ public sealed class PayrollDbContext(DbContextOptions<PayrollDbContext> options,
     public DbSet<Approval> Approvals => Set<Approval>();
     public DbSet<VacationBalance> VacationBalances => Set<VacationBalance>();
     public DbSet<VacationTransaction> VacationTransactions => Set<VacationTransaction>();
+    public DbSet<VacationEntitlementConfiguration> VacationEntitlementConfigurations => Set<VacationEntitlementConfiguration>();
     public DbSet<ExchangeRate> ExchangeRates => Set<ExchangeRate>();
     public DbSet<PayStub> PayStubs => Set<PayStub>();
     public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();

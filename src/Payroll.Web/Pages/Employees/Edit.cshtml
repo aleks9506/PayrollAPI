@@ -13,7 +13,7 @@
         <div class="col-md-5"><label asp-for="Input.LastName" class="form-label">Last name</label><input asp-for="Input.LastName" class="form-control" /><span asp-validation-for="Input.LastName" class="text-danger"></span></div>
         <div class="col-md-4"><label asp-for="Input.Email" class="form-label"></label><input asp-for="Input.Email" class="form-control" /><span asp-validation-for="Input.Email" class="text-danger"></span></div>
         <div class="col-md-4"><label asp-for="Input.JobTitle" class="form-label">Job title</label><input asp-for="Input.JobTitle" class="form-control" /><span asp-validation-for="Input.JobTitle" class="text-danger"></span></div>
-        <div class="col-md-4"><label asp-for="Input.Department" class="form-label"></label><input asp-for="Input.Department" class="form-control" /></div>
+        <div class="col-md-4"><label asp-for="Input.DepartmentId" class="form-label">Department</label><select asp-for="Input.DepartmentId" asp-items="Model.Departments" class="form-select"><option value="">—</option></select><span asp-validation-for="Input.DepartmentId" class="text-danger"></span></div>
         <div class="col-md-4"><label asp-for="Input.TeamId" class="form-label">Team</label><select asp-for="Input.TeamId" asp-items="Model.Teams" class="form-select"><option value="">—</option></select></div>
         <div class="col-md-4"><label asp-for="Input.RepresentativeId" class="form-label">Representative</label><select asp-for="Input.RepresentativeId" asp-items="Model.Representatives" class="form-select"><option value="">—</option></select></div>
         <div class="col-md-2"><label asp-for="Input.HireDate" class="form-label">Hire date</label><input asp-for="Input.HireDate" type="date" class="form-control" /></div>

@@ -138,6 +138,29 @@ internal static class PeopleEndpoints
             return TypedResults.NoContent();
         });
 
+        var departments = api.MapGroup("/companies/{companyId:guid}/departments").WithTags("Departments");
+        departments.MapGet("/", async (Guid companyId, [AsParameters] PageRequest page, IDepartmentService s, CancellationToken ct) =>
+            TypedResults.Ok(await s.ListAsync(companyId, page, ct)));
+        departments.MapPost("/", async (Guid companyId, DepartmentRequest request, IDepartmentService s, CancellationToken ct) =>
+        {
+            var created = await s.CreateAsync(companyId, request, ct);
+            return TypedResults.Created($"/api/v1/companies/{companyId}/departments/{created.Id}", created);
+        });
+        departments.MapGet("/{departmentId:guid}", async (Guid companyId, Guid departmentId, IDepartmentService s, CancellationToken ct) =>
+            TypedResults.Ok(await s.GetByIdAsync(companyId, departmentId, ct)));
+        departments.MapPut("/{departmentId:guid}", async (Guid companyId, Guid departmentId, DepartmentRequest request, IDepartmentService s, CancellationToken ct) =>
+            TypedResults.Ok(await s.UpdateAsync(companyId, departmentId, request, ct)));
+        departments.MapPost("/{departmentId:guid}/activate", async (Guid companyId, Guid departmentId, IDepartmentService s, CancellationToken ct) =>
+        {
+            await s.ActivateAsync(companyId, departmentId, ct);
+            return TypedResults.NoContent();
+        });
+        departments.MapDelete("/{departmentId:guid}", async (Guid companyId, Guid departmentId, IDepartmentService s, CancellationToken ct) =>
+        {
+            await s.DeactivateAsync(companyId, departmentId, ct);
+            return TypedResults.NoContent();
+        });
+
         var schedules = api.MapGroup("/companies/{companyId:guid}/pay-schedules").WithTags("Pay schedules");
         schedules.MapGet("/", async (Guid companyId, [AsParameters] PageRequest page, IPayScheduleService s, CancellationToken ct) =>
             TypedResults.Ok(await s.ListAsync(companyId, page, ct)));

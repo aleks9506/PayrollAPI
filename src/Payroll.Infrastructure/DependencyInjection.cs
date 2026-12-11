@@ -31,6 +31,7 @@ public static class DependencyInjection
         services.AddScoped<IEmployeeRepository, EmployeeRepository>();
         services.AddScoped<ITeamRepository, TeamRepository>();
         services.AddScoped<IRepresentativeRepository, RepresentativeRepository>();
+        services.AddScoped<IDepartmentRepository, DepartmentRepository>();
         services.AddScoped<IPayScheduleRepository, PayScheduleRepository>();
         services.AddScoped<IPayrollPeriodRepository, PayrollPeriodRepository>();
         services.AddScoped<IPayrollItemDefinitionRepository, PayrollItemDefinitionRepository>();

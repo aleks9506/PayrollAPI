@@ -159,8 +159,9 @@ internal static class OperationsEndpoints
     public static void MapOperationsEndpoints(this RouteGroupBuilder api)
     {
         var vacation = api.MapGroup("/companies/{companyId:guid}/employees/{employeeId:guid}").WithTags("Employee vacation");
-        vacation.MapGet("/vacation", async (Guid companyId, Guid employeeId, IVacationService s, CancellationToken ct) =>
-            TypedResults.Ok(await s.GetBalanceAsync(companyId, employeeId, ct)));
+        vacation.MapGet("/vacation", async (
+            Guid companyId, Guid employeeId, DateOnly? asOf, IVacationService s, CancellationToken ct) =>
+            TypedResults.Ok(await s.GetBalanceAsync(companyId, employeeId, asOf, ct)));
         vacation.MapGet("/vacation/transactions", async (Guid companyId, Guid employeeId, [AsParameters] PageRequest page, IVacationService s, CancellationToken ct) =>
             TypedResults.Ok(await s.ListTransactionsAsync(companyId, employeeId, page, ct)));
         vacation.MapPost("/vacation/usage", async (Guid companyId, Guid employeeId, VacationUsageRequest request, IVacationService s, CancellationToken ct) =>
@@ -169,6 +170,24 @@ internal static class OperationsEndpoints
             TypedResults.Ok(await s.CreateAdjustmentAsync(companyId, employeeId, request, ct)));
         vacation.MapPost("/vacation/accruals", async (Guid companyId, Guid employeeId, AccrueVacationRequest request, IVacationService s, CancellationToken ct) =>
             TypedResults.Ok(await s.AccrueAsync(companyId, employeeId, request, ct)));
+
+        var entitlements = api.MapGroup("/companies/{companyId:guid}/vacation-entitlements").WithTags("Vacation entitlements");
+        entitlements.MapGet("/", async (Guid companyId, [AsParameters] PageRequest page, IVacationEntitlementConfigurationService s, CancellationToken ct) =>
+            TypedResults.Ok(await s.ListAsync(companyId, page, ct)));
+        entitlements.MapPost("/", async (Guid companyId, CreateVacationEntitlementConfigurationRequest request, IVacationEntitlementConfigurationService s, CancellationToken ct) =>
+        {
+            var created = await s.CreateAsync(companyId, request, ct);
+            return TypedResults.Created($"/api/v1/companies/{companyId}/vacation-entitlements/{created.Id}", created);
+        });
+        entitlements.MapGet("/{id:guid}", async (Guid companyId, Guid id, IVacationEntitlementConfigurationService s, CancellationToken ct) =>
+            TypedResults.Ok(await s.GetByIdAsync(companyId, id, ct)));
+        entitlements.MapPut("/{id:guid}", async (Guid companyId, Guid id, UpdateVacationEntitlementConfigurationRequest request, IVacationEntitlementConfigurationService s, CancellationToken ct) =>
+            TypedResults.Ok(await s.UpdateAsync(companyId, id, request, ct)));
+        entitlements.MapDelete("/{id:guid}", async (Guid companyId, Guid id, IVacationEntitlementConfigurationService s, CancellationToken ct) =>
+        {
+            await s.DeleteAsync(companyId, id, ct);
+            return TypedResults.NoContent();
+        });
 
         var rates = api.MapGroup("/companies/{companyId:guid}/exchange-rates").WithTags("Exchange rates");
         rates.MapGet("/", async (Guid companyId, [AsParameters] PageRequest page, IExchangeRateService s, CancellationToken ct) =>

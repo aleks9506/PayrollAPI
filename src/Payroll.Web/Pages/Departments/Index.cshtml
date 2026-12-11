@@ -1,0 +1,61 @@
+@page
+@model Payroll.Web.Pages.Departments.IndexModel
+@{
+    ViewData["Title"] = "Departments";
+}
+<h1 class="h3 mb-3">Departments</h1>
+<table class="table table-sm table-striped">
+    <thead><tr><th>Name</th><th>Description</th><th>Status</th><th></th></tr></thead>
+    <tbody>
+    @foreach (var d in Model.Result.Items)
+    {
+        <tr>
+            <td>@d.Name</td>
+            <td>@d.Description</td>
+            <td>@(d.IsActive ? "Active" : "Inactive")</td>
+            <td class="text-end">
+                @if (Model.CanManage)
+                {
+                    <a class="btn btn-sm btn-outline-secondary" asp-page="Index" asp-route-edit="@d.Id">Edit</a>
+                    @if (d.IsActive)
+                    {
+                        <form method="post" asp-page-handler="Delete" asp-route-id="@d.Id" class="d-inline">
+                            <button class="btn btn-sm btn-outline-danger" type="submit" data-confirm="Deactivate department @d.Name?">Deactivate</button>
+                        </form>
+                    }
+                    else
+                    {
+                        <form method="post" asp-page-handler="Activate" asp-route-id="@d.Id" class="d-inline">
+                            <button class="btn btn-sm btn-outline-success" type="submit">Activate</button>
+                        </form>
+                    }
+                }
+            </td>
+        </tr>
+    }
+    </tbody>
+</table>
+<partial name="_Pager" model="new PagerModel(Model.Result.Page, Model.Result.PageSize, Model.Result.TotalCount)" />
+@if (Model.CanManage)
+{
+    <div class="card form-inline-card">
+        <div class="card-header">@(Model.Edit is null ? "New department" : "Edit department")</div>
+        <div class="card-body">
+            <form method="post" asp-page-handler="Save" asp-route-edit="@Model.Edit">
+                <div asp-validation-summary="All" class="text-danger"></div>
+                <div class="mb-3">
+                    <label asp-for="Input.Name" class="form-label"></label>
+                    <input asp-for="Input.Name" class="form-control" />
+                    <span asp-validation-for="Input.Name" class="text-danger"></span>
+                </div>
+                <div class="mb-3">
+                    <label asp-for="Input.Description" class="form-label"></label>
+                    <textarea asp-for="Input.Description" class="form-control"></textarea>
+                    <span asp-validation-for="Input.Description" class="text-danger"></span>
+                </div>
+                <button class="btn btn-primary" type="submit">Save</button>
+                @if (Model.Edit is not null) { <a class="btn btn-link" asp-page="Index">Cancel</a> }
+            </form>
+        </div>
+    </div>
+}

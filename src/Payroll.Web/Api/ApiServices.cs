@@ -134,6 +134,13 @@ public interface IPeopleApi
     Task<RepresentativeDto> CreateRepresentativeAsync(RepresentativeRequest request, CancellationToken ct);
     Task<RepresentativeDto> UpdateRepresentativeAsync(Guid id, RepresentativeRequest request, CancellationToken ct);
     Task DeleteRepresentativeAsync(Guid id, CancellationToken ct);
+
+    Task<PagedResult<DepartmentDto>> DepartmentsAsync(int page, int pageSize, CancellationToken ct);
+    Task<DepartmentDto> DepartmentAsync(Guid id, CancellationToken ct);
+    Task<DepartmentDto> CreateDepartmentAsync(DepartmentRequest request, CancellationToken ct);
+    Task<DepartmentDto> UpdateDepartmentAsync(Guid id, DepartmentRequest request, CancellationToken ct);
+    Task ActivateDepartmentAsync(Guid id, CancellationToken ct);
+    Task DeleteDepartmentAsync(Guid id, CancellationToken ct);
 }
 
 public sealed class PeopleApi(PayrollApiClient api, IUserContext me) : IPeopleApi
@@ -165,6 +172,19 @@ public sealed class PeopleApi(PayrollApiClient api, IUserContext me) : IPeopleAp
     public Task<RepresentativeDto> CreateRepresentativeAsync(RepresentativeRequest r, CancellationToken ct) => api.PostAsync<RepresentativeDto>(PayrollApiClient.Url($"{Base}/representatives"), r, ct);
     public Task<RepresentativeDto> UpdateRepresentativeAsync(Guid id, RepresentativeRequest r, CancellationToken ct) => api.PutAsync<RepresentativeDto>(PayrollApiClient.Url($"{Base}/representatives/{id}"), r, ct);
     public Task DeleteRepresentativeAsync(Guid id, CancellationToken ct) => api.DeleteAsync(PayrollApiClient.Url($"{Base}/representatives/{id}"), ct);
+
+    public Task<PagedResult<DepartmentDto>> DepartmentsAsync(int page, int pageSize, CancellationToken ct) =>
+        api.GetAsync<PagedResult<DepartmentDto>>(PayrollApiClient.Url($"{Base}/departments", ("page", page), ("pageSize", pageSize)), ct);
+    public Task<DepartmentDto> DepartmentAsync(Guid id, CancellationToken ct) =>
+        api.GetAsync<DepartmentDto>(PayrollApiClient.Url($"{Base}/departments/{id}"), ct);
+    public Task<DepartmentDto> CreateDepartmentAsync(DepartmentRequest request, CancellationToken ct) =>
+        api.PostAsync<DepartmentDto>(PayrollApiClient.Url($"{Base}/departments"), request, ct);
+    public Task<DepartmentDto> UpdateDepartmentAsync(Guid id, DepartmentRequest request, CancellationToken ct) =>
+        api.PutAsync<DepartmentDto>(PayrollApiClient.Url($"{Base}/departments/{id}"), request, ct);
+    public Task ActivateDepartmentAsync(Guid id, CancellationToken ct) =>
+        api.PostAsync(PayrollApiClient.Url($"{Base}/departments/{id}/activate"), null, ct);
+    public Task DeleteDepartmentAsync(Guid id, CancellationToken ct) =>
+        api.DeleteAsync(PayrollApiClient.Url($"{Base}/departments/{id}"), ct);
 }
 
 public interface IPayrollSetupApi
@@ -213,6 +233,12 @@ public interface IPayrollSetupApi
     Task<PublicHolidayDto> CreateHolidayAsync(PublicHolidayRequest r, CancellationToken ct);
     Task<IReadOnlyList<PublicHolidayDto>> DeleteHolidayAsync(Guid id, CancellationToken ct);
     Task<IReadOnlyList<PublicHolidayDto>> SyncCalendarAsync(int year, int month, CancellationToken ct);
+
+    Task<PagedResult<VacationEntitlementConfigurationDto>> VacationEntitlementConfigurationsAsync(int page, int pageSize, CancellationToken ct);
+    Task<VacationEntitlementConfigurationDto> VacationEntitlementConfigurationAsync(Guid id, CancellationToken ct);
+    Task<VacationEntitlementConfigurationDto> CreateVacationEntitlementConfigurationAsync(CreateVacationEntitlementConfigurationRequest r, CancellationToken ct);
+    Task<VacationEntitlementConfigurationDto> UpdateVacationEntitlementConfigurationAsync(Guid id, UpdateVacationEntitlementConfigurationRequest r, CancellationToken ct);
+    Task DeleteVacationEntitlementConfigurationAsync(Guid id, CancellationToken ct);
 }
 
 public sealed class PayrollSetupApi(PayrollApiClient api, IUserContext me) : IPayrollSetupApi
@@ -285,6 +311,17 @@ public sealed class PayrollSetupApi(PayrollApiClient api, IUserContext me) : IPa
 
     public async Task<IReadOnlyList<PublicHolidayDto>> SyncCalendarAsync(int year, int month, CancellationToken ct) =>
         await api.PostAsync<List<PublicHolidayDto>>(U($"{Base}/public-holidays/sync-calendar", ("year", year), ("month", month)), null, ct);
+
+    public Task<PagedResult<VacationEntitlementConfigurationDto>> VacationEntitlementConfigurationsAsync(int page, int pageSize, CancellationToken ct) =>
+        List<VacationEntitlementConfigurationDto>("vacation-entitlements", page, pageSize, ct);
+    public Task<VacationEntitlementConfigurationDto> VacationEntitlementConfigurationAsync(Guid id, CancellationToken ct) =>
+        One<VacationEntitlementConfigurationDto>("vacation-entitlements", id, ct);
+    public Task<VacationEntitlementConfigurationDto> CreateVacationEntitlementConfigurationAsync(CreateVacationEntitlementConfigurationRequest r, CancellationToken ct) =>
+        Create<VacationEntitlementConfigurationDto>("vacation-entitlements", r, ct);
+    public Task<VacationEntitlementConfigurationDto> UpdateVacationEntitlementConfigurationAsync(Guid id, UpdateVacationEntitlementConfigurationRequest r, CancellationToken ct) =>
+        Update<VacationEntitlementConfigurationDto>("vacation-entitlements", id, r, ct);
+    public Task DeleteVacationEntitlementConfigurationAsync(Guid id, CancellationToken ct) =>
+        Delete("vacation-entitlements", id, ct);
 }
 
 public interface IStatutoryPayrollApi
@@ -371,7 +408,7 @@ public sealed class PayrollRunApi(PayrollApiClient api, IUserContext me) : IPayr
 
 public interface IOperationsApi
 {
-    Task<VacationBalanceDto> VacationBalanceAsync(Guid employeeId, CancellationToken ct);
+    Task<VacationBalanceDto> VacationBalanceAsync(Guid employeeId, DateOnly? asOfDate, CancellationToken ct);
     Task<PagedResult<VacationTransactionDto>> VacationTransactionsAsync(Guid employeeId, int page, int pageSize, CancellationToken ct);
     Task<VacationTransactionDto> RecordUsageAsync(Guid employeeId, VacationUsageRequest r, CancellationToken ct);
     Task<VacationTransactionDto> AdjustVacationAsync(Guid employeeId, VacationAdjustmentRequest r, CancellationToken ct);
@@ -393,7 +430,8 @@ public sealed class OperationsApi(PayrollApiClient api, IUserContext me) : IOper
     private string Base => $"companies/{me.RequireCompanyId()}";
     private static string U(string path, params (string, object?)[] q) => PayrollApiClient.Url(path, q);
 
-    public Task<VacationBalanceDto> VacationBalanceAsync(Guid e, CancellationToken ct) => api.GetAsync<VacationBalanceDto>(U($"{Base}/employees/{e}/vacation"), ct);
+    public Task<VacationBalanceDto> VacationBalanceAsync(Guid e, DateOnly? asOfDate, CancellationToken ct) =>
+        api.GetAsync<VacationBalanceDto>(U($"{Base}/employees/{e}/vacation", ("asOf", asOfDate)), ct);
     public Task<PagedResult<VacationTransactionDto>> VacationTransactionsAsync(Guid e, int page, int pageSize, CancellationToken ct) =>
         api.GetAsync<PagedResult<VacationTransactionDto>>(U($"{Base}/employees/{e}/vacation/transactions", ("page", page), ("pageSize", pageSize)), ct);
     public Task<VacationTransactionDto> RecordUsageAsync(Guid e, VacationUsageRequest r, CancellationToken ct) => api.PostAsync<VacationTransactionDto>(U($"{Base}/employees/{e}/vacation/usage"), r, ct);

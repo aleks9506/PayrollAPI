@@ -18,6 +18,7 @@ public sealed class IndexModel(IOperationsApi operations, IPeopleApi people) : P
     public bool CanWrite => Me.IsInRole(CompanyRole.Administrator, CompanyRole.HumanResources, CompanyRole.Payroll);
     public IReadOnlyList<SelectListItem> Employees { get; private set; } = [];
     public VacationBalanceDto? Balance { get; private set; }
+    public EmployeeDto? Employee { get; private set; }
     public PagedResult<VacationTransactionDto> Transactions { get; private set; } = new([], 1, 25, 0);
 
     public async Task OnGetAsync() => await LoadAsync();
@@ -58,7 +59,8 @@ public sealed class IndexModel(IOperationsApi operations, IPeopleApi people) : P
 
         if (EmployeeId is { } id)
         {
-            Balance = await operations.VacationBalanceAsync(id, Ct);
+            Employee = await people.EmployeeAsync(id, Ct);
+            Balance = await operations.VacationBalanceAsync(id, DateOnly.FromDateTime(DateTime.UtcNow), Ct);
             Transactions = await operations.VacationTransactionsAsync(id, Math.Max(1, PageNumber), 25, Ct);
         }
     }

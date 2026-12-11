@@ -92,11 +92,11 @@ internal sealed class MembershipRepository(PayrollDbContext db) : IMembershipRep
 internal sealed class EmployeeRepository(PayrollDbContext db) : IEmployeeRepository
 {
     public Task<Employee?> GetByIdAsync(Guid companyId, Guid id, CancellationToken ct) =>
-        db.Employees.FirstOrDefaultAsync(e => e.CompanyId == companyId && e.Id == id, ct);
+        db.Employees.Include(e => e.Department).FirstOrDefaultAsync(e => e.CompanyId == companyId && e.Id == id, ct);
 
     public Task<PagedResult<Employee>> ListAsync(Guid companyId, EmployeeFilter filter, PageRequest page, CancellationToken ct)
     {
-        var query = db.Employees.AsNoTracking().Where(e => e.CompanyId == companyId);
+        var query = db.Employees.AsNoTracking().Include(e => e.Department).Where(e => e.CompanyId == companyId);
         if (!string.IsNullOrWhiteSpace(filter.Search))
         {
             var term = $"%{filter.Search.Trim().Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_")}%";
@@ -128,6 +128,7 @@ internal sealed class EmployeeRepository(PayrollDbContext db) : IEmployeeReposit
     public async Task<IReadOnlyList<Employee>> ListForPayrollAsync(
         Guid companyId, Guid payScheduleId, DateOnly start, DateOnly end, CancellationToken ct) =>
         await db.Employees.AsNoTracking()
+            .Include(e => e.Department)
             .Where(e => e.CompanyId == companyId
                 && e.EmploymentStatus == EmploymentStatus.Active
                 && e.HireDate <= end && (e.EndDate == null || e.EndDate >= start)
@@ -159,6 +160,25 @@ internal sealed class RepresentativeRepository(PayrollDbContext db) : IRepresent
 
     public async Task AddAsync(Representative representative, CancellationToken ct) =>
         await db.Representatives.AddAsync(representative, ct);
+}
+
+internal sealed class DepartmentRepository(PayrollDbContext db) : IDepartmentRepository
+{
+    public Task<Department?> GetByIdAsync(Guid companyId, Guid id, CancellationToken ct) =>
+        db.Departments.FirstOrDefaultAsync(d => d.CompanyId == companyId && d.Id == id, ct);
+
+    public Task<PagedResult<Department>> ListAsync(Guid companyId, PageRequest page, CancellationToken ct) =>
+        db.Departments.AsNoTracking().Where(d => d.CompanyId == companyId)
+            .OrderBy(d => d.Name).ThenBy(d => d.Id).ToPagedAsync(page, ct);
+
+    public async Task AddAsync(Department department, CancellationToken ct) =>
+        await db.Departments.AddAsync(department, ct);
+
+    public Task<bool> NameExistsAsync(Guid companyId, string name, Guid? excludeId, CancellationToken ct) =>
+        db.Departments.AnyAsync(d => d.CompanyId == companyId && d.NameNormalized == name.Trim().ToUpper() && d.Id != excludeId, ct);
+
+    public Task<bool> HasEmployeesAsync(Guid companyId, Guid id, CancellationToken ct) =>
+        db.Employees.AnyAsync(e => e.CompanyId == companyId && e.DepartmentId == id, ct);
 }
 
 internal sealed class PayScheduleRepository(PayrollDbContext db) : IPayScheduleRepository
@@ -354,6 +374,60 @@ internal sealed class VacationRepository(PayrollDbContext db) : IVacationReposit
         db.VacationTransactions
             .Where(t => t.CompanyId == companyId && t.EmployeeId == employeeId && t.Type == VacationTransactionType.Accrual)
             .MaxAsync(t => (DateOnly?)t.Date, ct);
+
+    public async Task<VacationTransactionTotals> GetTransactionTotalsAsync(Guid companyId, Guid employeeId, CancellationToken ct)
+    {
+        var totals = await db.VacationTransactions
+            .Where(t => t.CompanyId == companyId && t.EmployeeId == employeeId)
+            .GroupBy(_ => 1)
+            .Select(g => new
+            {
+                AccruedDays = g.Where(t => t.Type == VacationTransactionType.Accrual).Sum(t => (decimal?)t.Days) ?? 0m,
+                UsedDays = g.Where(t => t.Type == VacationTransactionType.Use).Sum(t => (decimal?)t.Days) ?? 0m,
+                AdjustmentDays = g.Where(t => t.Type == VacationTransactionType.Adjustment).Sum(t => (decimal?)t.Days) ?? 0m
+            })
+            .FirstOrDefaultAsync(ct);
+
+        return totals is null
+            ? new VacationTransactionTotals(0m, 0m, 0m)
+            : new VacationTransactionTotals(totals.AccruedDays, totals.UsedDays, totals.AdjustmentDays);
+    }
+
+    public async Task<IReadOnlyList<VacationEntitlementConfiguration>> ListConfigurationsForPeriodAsync(
+        Guid companyId, string countryCode, DateOnly from, DateOnly to, CancellationToken ct) =>
+        await db.VacationEntitlementConfigurations.AsNoTracking()
+            .Where(c => c.CompanyId == companyId
+                && c.CountryCode == countryCode
+                && c.IsActive
+                && c.EffectiveFrom <= to
+                && (c.EffectiveTo == null || c.EffectiveTo >= from))
+            .OrderBy(c => c.EffectiveFrom)
+            .ToListAsync(ct);
+
+    public Task<VacationEntitlementConfiguration?> GetEffectiveConfigurationAsync(Guid companyId, string countryCode, DateOnly forDate, CancellationToken ct) =>
+        db.VacationEntitlementConfigurations.AsNoTracking()
+            .Where(c => c.CompanyId == companyId 
+                && c.CountryCode == countryCode 
+                && c.IsActive 
+                && c.EffectiveFrom <= forDate 
+                && (c.EffectiveTo == null || c.EffectiveTo >= forDate))
+            .OrderByDescending(c => c.EffectiveFrom)
+            .FirstOrDefaultAsync(ct);
+
+    public Task<PagedResult<VacationEntitlementConfiguration>> ListConfigurationsAsync(Guid companyId, PageRequest page, CancellationToken ct) =>
+        db.VacationEntitlementConfigurations.AsNoTracking()
+            .Where(c => c.CompanyId == companyId)
+            .OrderByDescending(c => c.EffectiveFrom).ThenBy(c => c.Id)
+            .ToPagedAsync(page, ct);
+
+    public Task<VacationEntitlementConfiguration?> GetConfigurationByIdAsync(Guid companyId, Guid id, CancellationToken ct) =>
+        db.VacationEntitlementConfigurations.FirstOrDefaultAsync(c => c.CompanyId == companyId && c.Id == id, ct);
+
+    public async Task AddConfigurationAsync(VacationEntitlementConfiguration config, CancellationToken ct) =>
+        await db.VacationEntitlementConfigurations.AddAsync(config, ct);
+
+    public void RemoveConfiguration(VacationEntitlementConfiguration config) =>
+        db.VacationEntitlementConfigurations.Remove(config);
 }
 
 internal sealed class ExchangeRateRepository(PayrollDbContext db) : IExchangeRateRepository

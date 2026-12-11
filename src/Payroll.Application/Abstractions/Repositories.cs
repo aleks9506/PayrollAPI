@@ -62,6 +62,15 @@ public interface IRepresentativeRepository
     Task AddAsync(Representative representative, CancellationToken ct);
 }
 
+public interface IDepartmentRepository
+{
+    Task<Department?> GetByIdAsync(Guid companyId, Guid id, CancellationToken ct);
+    Task<PagedResult<Department>> ListAsync(Guid companyId, PageRequest page, CancellationToken ct);
+    Task AddAsync(Department department, CancellationToken ct);
+    Task<bool> NameExistsAsync(Guid companyId, string name, Guid? excludeId, CancellationToken ct);
+    Task<bool> HasEmployeesAsync(Guid companyId, Guid id, CancellationToken ct);
+}
+
 public interface IPayScheduleRepository
 {
     Task<PaySchedule?> GetByIdAsync(Guid companyId, Guid id, CancellationToken ct);
@@ -144,7 +153,27 @@ public interface IVacationRepository
     Task AddTransactionAsync(VacationTransaction transaction, CancellationToken ct);
     Task<PagedResult<VacationTransaction>> ListTransactionsAsync(Guid companyId, Guid employeeId, PageRequest page, CancellationToken ct);
     Task<DateOnly?> GetLastAccrualDateAsync(Guid companyId, Guid employeeId, CancellationToken ct);
+    Task<VacationTransactionTotals> GetTransactionTotalsAsync(Guid companyId, Guid employeeId, CancellationToken ct);
+    
+    /// <summary>Get vacation entitlement configuration effective for the given date and country.</summary>
+    Task<VacationEntitlementConfiguration?> GetEffectiveConfigurationAsync(Guid companyId, string countryCode, DateOnly forDate, CancellationToken ct);
+    Task<IReadOnlyList<VacationEntitlementConfiguration>> ListConfigurationsForPeriodAsync(
+        Guid companyId, string countryCode, DateOnly from, DateOnly to, CancellationToken ct);
+    
+    /// <summary>List all entitlement configurations for a company.</summary>
+    Task<PagedResult<VacationEntitlementConfiguration>> ListConfigurationsAsync(Guid companyId, PageRequest page, CancellationToken ct);
+    
+    /// <summary>Get configuration by ID.</summary>
+    Task<VacationEntitlementConfiguration?> GetConfigurationByIdAsync(Guid companyId, Guid id, CancellationToken ct);
+    
+    /// <summary>Add or update an entitlement configuration.</summary>
+    Task AddConfigurationAsync(VacationEntitlementConfiguration config, CancellationToken ct);
+    
+    /// <summary>Remove an entitlement configuration.</summary>
+    void RemoveConfiguration(VacationEntitlementConfiguration config);
 }
+
+public sealed record VacationTransactionTotals(decimal AccruedDays, decimal UsedDays, decimal AdjustmentDays);
 
 public interface IExchangeRateRepository
 {

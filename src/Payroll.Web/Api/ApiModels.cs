@@ -51,6 +51,12 @@ public sealed record TeamDto(Guid Id, string Name, bool IsActive);
 public sealed record RepresentativeRequest(Guid? TeamId, [Required, StringLength(200)] string Name, [StringLength(50)] string? Code);
 public sealed record RepresentativeDto(Guid Id, Guid? TeamId, string Name, string? Code, bool IsActive);
 
+public sealed record DepartmentRequest(
+    [Required, StringLength(200)] string Name,
+    [StringLength(500)] string? Description);
+
+public sealed record DepartmentDto(Guid Id, string Name, string? Description, bool IsActive);
+
 public sealed record PayScheduleRequest([Required, StringLength(200)] string Name, PayFrequency Frequency, [StringLength(200)] string? PayDayRule);
 public sealed record PayScheduleDto(Guid Id, string Name, PayFrequency Frequency, string? PayDayRule, bool IsActive);
 
@@ -60,7 +66,7 @@ public sealed record EmployeeRequest(
     [Required, StringLength(100)] string LastName,
     [EmailAddress, StringLength(256)] string? Email,
     [Required, StringLength(150)] string JobTitle,
-    [StringLength(150)] string? Department,
+    Guid? DepartmentId,
     Guid? TeamId,
     Guid? RepresentativeId,
     Guid? UserId,
@@ -72,7 +78,7 @@ public sealed record EmployeeRequest(
     [StringLength(200)] string? PaymentDetailsReference);
 
 public sealed record EmployeeDto(
-    Guid Id, string EmployeeNumber, string FirstName, string LastName, string? Email, string JobTitle, string? Department,
+    Guid Id, string EmployeeNumber, string FirstName, string LastName, string? Email,     string JobTitle, Guid? DepartmentId, string? DepartmentName,
     Guid? TeamId, Guid? RepresentativeId, DateOnly HireDate, DateOnly? EndDate, EmploymentStatus EmploymentStatus,
     PayType PayType, decimal BaseSalary, string Currency)
 {
@@ -170,6 +176,18 @@ public sealed record VacationTransactionDto(Guid Id, Guid EmployeeId, VacationTr
 public sealed record VacationUsageRequest([Range(0.0001, 1000)] decimal Days, DateOnly Date, [StringLength(500)] string? Reason);
 public sealed record VacationAdjustmentRequest(decimal Days, DateOnly Date, [Required, StringLength(500)] string Reason);
 public sealed record AccrueVacationRequest(DateOnly AsOfDate);
+public sealed record VacationEntitlementConfigurationDto(
+    Guid Id, string CountryCode, decimal EntitlementDays, string Unit, DateOnly EffectiveFrom, DateOnly? EffectiveTo, bool IsActive, DateTime CreatedAtUtc);
+public sealed record CreateVacationEntitlementConfigurationRequest(
+    [Required, StringLength(2, MinimumLength = 2)] string CountryCode,
+    [Range(0.0001, 365)] decimal EntitlementDays,
+    [Required, StringLength(50)] string Unit,
+    DateOnly EffectiveFrom,
+    DateOnly? EffectiveTo);
+public sealed record UpdateVacationEntitlementConfigurationRequest(
+    [Range(0.0001, 365)] decimal EntitlementDays,
+    DateOnly? EffectiveTo,
+    bool IsActive);
 
 public sealed record ExchangeRateRequest(
     [Required, StringLength(3, MinimumLength = 3)] string FromCurrency,

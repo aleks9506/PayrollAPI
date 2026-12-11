@@ -50,6 +50,12 @@ public sealed record RepresentativeRequest(Guid? TeamId, [Required, StringLength
 
 public sealed record RepresentativeDto(Guid Id, Guid? TeamId, string Name, string? Code, bool IsActive);
 
+public sealed record DepartmentRequest(
+    [Required, StringLength(200)] string Name,
+    [StringLength(500)] string? Description);
+
+public sealed record DepartmentDto(Guid Id, string Name, string? Description, bool IsActive);
+
 public sealed record PayScheduleRequest([Required, StringLength(200)] string Name, PayFrequency Frequency, [StringLength(200)] string? PayDayRule);
 
 public sealed record PayScheduleDto(Guid Id, string Name, PayFrequency Frequency, string? PayDayRule, bool IsActive);
@@ -60,7 +66,7 @@ public sealed record EmployeeRequest(
     [Required, StringLength(100)] string LastName,
     [EmailAddress, StringLength(256)] string? Email,
     [Required, StringLength(150)] string JobTitle,
-    [StringLength(150)] string? Department,
+    Guid? DepartmentId,
     Guid? TeamId,
     Guid? RepresentativeId,
     Guid? UserId,
@@ -79,7 +85,8 @@ public sealed record EmployeeDto(
     string LastName,
     string? Email,
     string JobTitle,
-    string? Department,
+    Guid? DepartmentId,
+    string? DepartmentName,
     Guid? TeamId,
     Guid? RepresentativeId,
     DateOnly HireDate,

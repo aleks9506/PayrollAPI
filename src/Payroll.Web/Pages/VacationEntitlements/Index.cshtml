@@ -1,0 +1,75 @@
+@page
+@model Payroll.Web.Pages.VacationEntitlements.IndexModel
+@{
+    ViewData["Title"] = "Vacation entitlements";
+}
+<h1 class="h3 mb-3">Vacation entitlements</h1>
+<table class="table table-sm table-striped">
+    <thead><tr><th>Country</th><th>Entitlement days</th><th>Unit</th><th>Effective from</th><th>Effective to</th><th></th></tr></thead>
+    <tbody>
+    @foreach (var item in Model.Result.Items)
+    {
+        <tr>
+            <td>@item.CountryCode</td>
+            <td class="text-end">@item.EntitlementDays</td>
+            <td>@item.Unit</td>
+            <td>@Fmt.Date(item.EffectiveFrom)</td>
+            <td>@(item.EffectiveTo.HasValue ? Fmt.Date(item.EffectiveTo.Value) : "-")</td>
+            <td class="text-end">
+                <a class="btn btn-sm btn-outline-secondary" asp-page="Index" asp-route-edit="@item.Id">Edit</a>
+                <form method="post" asp-page-handler="Delete" asp-route-id="@item.Id" class="d-inline">
+                    <button class="btn btn-sm btn-outline-danger" type="submit" data-confirm="Remove this configuration?">Remove</button>
+                </form>
+            </td>
+        </tr>
+    }
+    </tbody>
+</table>
+<partial name="_Pager" model="new PagerModel(Model.Result.Page, Model.Result.PageSize, Model.Result.TotalCount)" />
+
+<div class="card form-inline-card">
+    <div class="card-header">@(Model.Edit is null ? "New vacation entitlement" : "Edit vacation entitlement")</div>
+    <div class="card-body">
+        <form method="post" asp-page-handler="Save" asp-route-edit="@Model.Edit">
+            <div asp-validation-summary="All" class="text-danger"></div>
+            <div class="row g-3 mb-3">
+                <div class="col-md-2">
+                    <label asp-for="Input.CountryCode" class="form-label">Country code</label>
+                    @if (Model.Edit is not null)
+                    {
+                        <input asp-for="Input.CountryCode" class="form-control" maxlength="2" disabled />
+                    }
+                    else
+                    {
+                        <input asp-for="Input.CountryCode" class="form-control" maxlength="2" />
+                    }
+                </div>
+                <div class="col-md-2">
+                    <label asp-for="Input.EntitlementDays" class="form-label">Days</label>
+                    <input asp-for="Input.EntitlementDays" type="text" inputmode="decimal" class="form-control" />
+                </div>
+                <div class="col-md-2">
+                    <label asp-for="Input.Unit" class="form-label">Unit</label>
+                    <input asp-for="Input.Unit" class="form-control" value="working_days" />
+                </div>
+                <div class="col-md-2">
+                    <label asp-for="Input.EffectiveFrom" class="form-label">Effective from</label>
+                    @if (Model.Edit is not null)
+                    {
+                        <input asp-for="Input.EffectiveFrom" type="date" class="form-control" disabled />
+                    }
+                    else
+                    {
+                        <input asp-for="Input.EffectiveFrom" type="date" class="form-control" />
+                    }
+                </div>
+                <div class="col-md-2">
+                    <label asp-for="Input.EffectiveTo" class="form-label">Effective to</label>
+                    <input asp-for="Input.EffectiveTo" type="date" class="form-control" />
+                </div>
+            </div>
+            <button class="btn btn-primary" type="submit">Save</button>
+            @if (Model.Edit is not null) { <a class="btn btn-link" asp-page="Index">Cancel</a> }
+        </form>
+    </div>
+</div>

@@ -9,7 +9,7 @@
     <dt class="col-sm-3">Employee number</dt><dd class="col-sm-9">@e.EmployeeNumber</dd>
     <dt class="col-sm-3">Email</dt><dd class="col-sm-9">@(e.Email ?? "—")</dd>
     <dt class="col-sm-3">Job title</dt><dd class="col-sm-9">@e.JobTitle</dd>
-    <dt class="col-sm-3">Department</dt><dd class="col-sm-9">@(e.Department ?? "—")</dd>
+    <dt class="col-sm-3">Department</dt><dd class="col-sm-9">@(e.DepartmentName ?? "—")</dd>
     <dt class="col-sm-3">Hire date</dt><dd class="col-sm-9">@Fmt.Date(e.HireDate)</dd>
     <dt class="col-sm-3">End date</dt><dd class="col-sm-9">@Fmt.Date(e.EndDate)</dd>
     <dt class="col-sm-3">Pay type</dt><dd class="col-sm-9">@e.PayType</dd>

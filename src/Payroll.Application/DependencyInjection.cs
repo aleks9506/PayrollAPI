@@ -27,6 +27,7 @@ public static class DependencyInjection
         services.AddScoped<IRepresentativeService, RepresentativeService>();
         services.AddScoped<IPayScheduleService, PayScheduleService>();
         services.AddScoped<IEmployeeService, EmployeeService>();
+        services.AddScoped<IDepartmentService, DepartmentService>();
         services.AddScoped<IPayrollPeriodService, PayrollPeriodService>();
         services.AddScoped<IPayrollItemDefinitionService, PayrollItemDefinitionService>();
         services.AddScoped<IPayrollRuleService, PayrollRuleService>();
@@ -41,6 +42,7 @@ public static class DependencyInjection
         services.AddScoped<IStatutoryConfigurationService, StatutoryConfigurationService>();
         services.AddScoped<IApprovalService, ApprovalService>();
         services.AddScoped<IVacationService, VacationService>();
+        services.AddScoped<IVacationEntitlementConfigurationService, VacationEntitlementConfigurationService>();
         services.AddScoped<IExchangeRateService, ExchangeRateService>();
         services.AddScoped<IPayStubService, PayStubService>();
         services.AddScoped<IPayrollReportService, PayrollReportService>();

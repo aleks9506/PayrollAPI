@@ -17,6 +17,14 @@ public sealed class Representative : CompanyEntity
     public bool IsActive { get; set; } = true;
 }
 
+public sealed class Department : CompanyEntity
+{
+    public required string Name { get; set; }
+    public required string NameNormalized { get; set; }
+    public string? Description { get; set; }
+    public bool IsActive { get; set; } = true;
+}
+
 public sealed class Employee : CompanyEntity
 {
     public required string EmployeeNumber { get; set; }
@@ -24,7 +32,8 @@ public sealed class Employee : CompanyEntity
     public required string LastName { get; set; }
     public string? Email { get; set; }
     public required string JobTitle { get; set; }
-    public string? Department { get; set; }
+    public Guid? DepartmentId { get; set; }
+    public Department? Department { get; set; }
     public Guid? TeamId { get; set; }
     public Guid? RepresentativeId { get; set; }
     /// <summary>Optional link to the user account so an Employee-role user can see only their own records.</summary>

@@ -14,6 +14,21 @@ public sealed record VacationAdjustmentRequest(decimal Days, DateOnly Date, [Req
 
 public sealed record AccrueVacationRequest(DateOnly AsOfDate);
 
+public sealed record VacationEntitlementConfigurationDto(
+    Guid Id, string CountryCode, decimal EntitlementDays, string Unit, DateOnly EffectiveFrom, DateOnly? EffectiveTo, bool IsActive, DateTime CreatedAtUtc);
+
+public sealed record CreateVacationEntitlementConfigurationRequest(
+    [Required, StringLength(2, MinimumLength = 2)] string CountryCode,
+    [Range(0.0001, 365)] decimal EntitlementDays,
+    [Required, StringLength(50)] string Unit,
+    DateOnly EffectiveFrom,
+    DateOnly? EffectiveTo);
+
+public sealed record UpdateVacationEntitlementConfigurationRequest(
+    [Range(0.0001, 365)] decimal EntitlementDays,
+    DateOnly? EffectiveTo,
+    bool IsActive);
+
 public sealed record ExchangeRateRequest(
     [Required, StringLength(3, MinimumLength = 3)] string FromCurrency,
     [Required, StringLength(3, MinimumLength = 3)] string ToCurrency,

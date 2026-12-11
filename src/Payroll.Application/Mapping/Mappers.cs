@@ -15,13 +15,16 @@ public static class Mappers
 
     public static RepresentativeDto ToDto(this Representative r) => new(r.Id, r.TeamId, r.Name, r.Code, r.IsActive);
 
+    public static DepartmentDto ToDto(this Department d) => new(d.Id, d.Name, d.Description, d.IsActive);
+
     public static PayScheduleDto ToDto(this PaySchedule s) => new(s.Id, s.Name, s.Frequency, s.PayDayRule, s.IsActive);
 
     public static EmployeePayScheduleDto ToDto(this EmployeePaySchedule a) =>
         new(a.Id, a.EmployeeId, a.PayScheduleId, a.EffectiveFrom, a.EffectiveTo);
 
     public static EmployeeDto ToDto(this Employee e) => new(
-        e.Id, e.EmployeeNumber, e.FirstName, e.LastName, e.Email, e.JobTitle, e.Department, e.TeamId, e.RepresentativeId,
+        e.Id, e.EmployeeNumber, e.FirstName, e.LastName, e.Email, e.JobTitle, e.DepartmentId,
+        e.Department?.Name, e.TeamId, e.RepresentativeId,
         e.HireDate, e.EndDate, e.EmploymentStatus, e.PayType, e.BaseSalary, e.Currency);
 
     public static PayrollPeriodDto ToDto(this PayrollPeriod p) =>
@@ -54,6 +57,9 @@ public static class Mappers
 
     public static VacationTransactionDto ToDto(this VacationTransaction t) =>
         new(t.Id, t.EmployeeId, t.Type, t.Days, t.Date, t.PayrollRunId, t.Reason);
+
+    public static VacationEntitlementConfigurationDto ToDto(this VacationEntitlementConfiguration c) =>
+        new(c.Id, c.CountryCode, c.EntitlementDays, c.Unit, c.EffectiveFrom, c.EffectiveTo, c.IsActive, c.CreatedAtUtc);
 
     public static ExchangeRateDto ToDto(this ExchangeRate r) => new(r.Id, r.FromCurrency, r.ToCurrency, r.Rate, r.RateDate, r.Source);
 

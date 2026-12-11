@@ -133,6 +133,87 @@ public sealed class RepresentativeService(
     }
 }
 
+public interface IDepartmentService
+{
+    Task<DepartmentDto> GetByIdAsync(Guid companyId, Guid id, CancellationToken ct);
+    Task<PagedResult<DepartmentDto>> ListAsync(Guid companyId, PageRequest page, CancellationToken ct);
+    Task<DepartmentDto> CreateAsync(Guid companyId, DepartmentRequest request, CancellationToken ct);
+    Task<DepartmentDto> UpdateAsync(Guid companyId, Guid id, DepartmentRequest request, CancellationToken ct);
+    Task ActivateAsync(Guid companyId, Guid id, CancellationToken ct);
+    Task DeactivateAsync(Guid companyId, Guid id, CancellationToken ct);
+}
+
+public sealed class DepartmentService(
+    ICompanyAccessService access,
+    IDepartmentRepository departments,
+    IAuditService audit,
+    IUnitOfWork unitOfWork) : IDepartmentService
+{
+    public async Task<DepartmentDto> GetByIdAsync(Guid companyId, Guid id, CancellationToken ct)
+    {
+        await access.RequireAsync(companyId, CompanyRoles.Staff, ct);
+        return (await departments.GetByIdAsync(companyId, id, ct) ?? throw new NotFoundException("Department", id)).ToDto();
+    }
+
+    public async Task<PagedResult<DepartmentDto>> ListAsync(Guid companyId, PageRequest page, CancellationToken ct)
+    {
+        await access.RequireAsync(companyId, CompanyRoles.Staff, ct);
+        return (await departments.ListAsync(companyId, page, ct)).Map(d => d.ToDto());
+    }
+
+    public async Task<DepartmentDto> CreateAsync(Guid companyId, DepartmentRequest request, CancellationToken ct)
+    {
+        await access.RequireAsync(companyId, CompanyRoles.PeopleManagement, ct);
+        var name = request.Name.Trim();
+        if (await departments.NameExistsAsync(companyId, name, null, ct))
+        {
+            throw new ConflictException("A department with this name already exists in the company.");
+        }
+
+        var department = new Department { CompanyId = companyId, Name = name, NameNormalized = name.ToUpperInvariant(), Description = request.Description?.Trim() };
+        await departments.AddAsync(department, ct);
+        await audit.RecordAsync(companyId, "Department.Created", nameof(Department), department.Id, null, ct);
+        await unitOfWork.SaveChangesAsync(ct);
+        return department.ToDto();
+    }
+
+    public async Task<DepartmentDto> UpdateAsync(Guid companyId, Guid id, DepartmentRequest request, CancellationToken ct)
+    {
+        await access.RequireAsync(companyId, CompanyRoles.PeopleManagement, ct);
+        var department = await departments.GetByIdAsync(companyId, id, ct) ?? throw new NotFoundException("Department", id);
+        var name = request.Name.Trim();
+        if (await departments.NameExistsAsync(companyId, name, id, ct))
+        {
+            throw new ConflictException("A department with this name already exists in the company.");
+        }
+
+        department.Name = name;
+        department.NameNormalized = name.ToUpperInvariant();
+        department.Description = request.Description?.Trim();
+        await audit.RecordAsync(companyId, "Department.Updated", nameof(Department), id, null, ct);
+        await unitOfWork.SaveChangesAsync(ct);
+        return department.ToDto();
+    }
+
+    public async Task DeactivateAsync(Guid companyId, Guid id, CancellationToken ct)
+    {
+        await access.RequireAsync(companyId, CompanyRoles.PeopleManagement, ct);
+        var department = await departments.GetByIdAsync(companyId, id, ct) ?? throw new NotFoundException("Department", id);
+        department.IsActive = false;
+        await audit.RecordAsync(companyId, "Department.Deactivated", nameof(Department), id, null, ct);
+        await unitOfWork.SaveChangesAsync(ct);
+    }
+
+    public async Task ActivateAsync(Guid companyId, Guid id, CancellationToken ct)
+    {
+        await access.RequireAsync(companyId, CompanyRoles.PeopleManagement, ct);
+        var department = await departments.GetByIdAsync(companyId, id, ct) ?? throw new NotFoundException("Department", id);
+        department.IsActive = true;
+        await audit.RecordAsync(companyId, "Department.Activated", nameof(Department), id, null, ct);
+        await unitOfWork.SaveChangesAsync(ct);
+    }
+}
+
 public interface IPayScheduleService
 {
     Task<PayScheduleDto> GetByIdAsync(Guid companyId, Guid id, CancellationToken ct);
@@ -204,6 +285,7 @@ public sealed class EmployeeService(
     IEmployeeRepository employees,
     ITeamRepository teams,
     IRepresentativeRepository representatives,
+    IDepartmentRepository departments,
     IPayScheduleRepository schedules,
     IMembershipRepository memberships,
     IAuditService audit,
@@ -231,7 +313,7 @@ public sealed class EmployeeService(
     public async Task<EmployeeDto> CreateAsync(Guid companyId, EmployeeRequest request, CancellationToken ct)
     {
         await access.RequireAsync(companyId, CompanyRoles.PeopleManagement, ct);
-        await ValidateAsync(companyId, request, null, ct);
+        await ValidateAsync(companyId, request, null, ct: ct);
 
         var employee = new Employee
         {
@@ -253,7 +335,7 @@ public sealed class EmployeeService(
     {
         await access.RequireAsync(companyId, CompanyRoles.PeopleManagement, ct);
         var employee = await employees.GetByIdAsync(companyId, id, ct) ?? throw new NotFoundException("Employee", id);
-        await ValidateAsync(companyId, request, id, ct);
+        await ValidateAsync(companyId, request, id, employee.DepartmentId, ct);
 
         var salaryChanged = employee.BaseSalary != request.BaseSalary || employee.Currency != request.Currency.ToUpperInvariant();
         employee.EmployeeNumber = request.EmployeeNumber.Trim();
@@ -317,7 +399,7 @@ public sealed class EmployeeService(
     private static void Apply(Employee employee, EmployeeRequest request)
     {
         employee.Email = request.Email?.Trim();
-        employee.Department = request.Department?.Trim();
+        employee.DepartmentId = request.DepartmentId;
         employee.TeamId = request.TeamId;
         employee.RepresentativeId = request.RepresentativeId;
         employee.UserId = request.UserId;
@@ -329,7 +411,7 @@ public sealed class EmployeeService(
         employee.PaymentDetailsReference = request.PaymentDetailsReference;
     }
 
-    private async Task ValidateAsync(Guid companyId, EmployeeRequest request, Guid? employeeId, CancellationToken ct)
+    private async Task ValidateAsync(Guid companyId, EmployeeRequest request, Guid? employeeId, Guid? existingDepartmentId = null, CancellationToken ct = default)
     {
         if (request.EndDate is not null && request.EndDate < request.HireDate)
         {
@@ -349,6 +431,20 @@ public sealed class EmployeeService(
         if (request.RepresentativeId is not null && await representatives.GetByIdAsync(companyId, request.RepresentativeId.Value, ct) is null)
         {
             throw new RequestValidationException(nameof(request.RepresentativeId), "The representative does not exist in this company.");
+        }
+
+        if (request.DepartmentId is not null)
+        {
+            var department = await departments.GetByIdAsync(companyId, request.DepartmentId.Value, ct);
+            if (department is null)
+            {
+                throw new RequestValidationException(nameof(request.DepartmentId), "The department does not exist in this company.");
+            }
+
+            if (!department.IsActive && department.Id != existingDepartmentId)
+            {
+                throw new RequestValidationException(nameof(request.DepartmentId), "The department is inactive.");
+            }
         }
 
         if (request.UserId is not null && await memberships.GetActiveAsync(companyId, request.UserId.Value, ct) is null)

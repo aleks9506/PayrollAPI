@@ -44,6 +44,20 @@ public sealed class VacationTransaction : CompanyEntity
     public string? Reason { get; init; }
 }
 
+/// <summary>Vacation entitlement configuration, effective-dated per company and country.
+/// When an employee completes one year of service, they accrue vacation days according to the applicable configuration.</summary>
+public sealed class VacationEntitlementConfiguration : CompanyEntity
+{
+    public required string CountryCode { get; set; }
+    public decimal EntitlementDays { get; set; }
+    public required string Unit { get; set; } = "working_days";
+    public DateOnly EffectiveFrom { get; set; }
+    public DateOnly? EffectiveTo { get; set; }
+    public bool IsActive { get; set; } = true;
+    public DateTime CreatedAtUtc { get; init; }
+    public uint RowVersion { get; set; }
+}
+
 public sealed class ExchangeRate : CompanyEntity
 {
     public required string FromCurrency { get; set; }

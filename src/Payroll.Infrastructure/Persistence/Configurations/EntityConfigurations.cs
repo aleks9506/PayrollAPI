@@ -105,6 +105,19 @@ internal sealed class RepresentativeConfiguration : IEntityTypeConfiguration<Rep
     }
 }
 
+internal sealed class DepartmentConfiguration : IEntityTypeConfiguration<Department>
+{
+    public void Configure(EntityTypeBuilder<Department> b)
+    {
+        b.ToTable("departments");
+        b.Property(x => x.Name).HasMaxLength(200);
+        b.Property(x => x.NameNormalized).HasMaxLength(200);
+        b.Property(x => x.Description).HasMaxLength(500);
+        b.HasOne<Company>().WithMany().HasForeignKey(x => x.CompanyId).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(x => new { x.CompanyId, x.NameNormalized }).IsUnique();
+    }
+}
+
 internal sealed class EmployeeConfiguration : IEntityTypeConfiguration<Employee>
 {
     public void Configure(EntityTypeBuilder<Employee> b)
@@ -115,12 +128,12 @@ internal sealed class EmployeeConfiguration : IEntityTypeConfiguration<Employee>
         b.Property(x => x.LastName).HasMaxLength(100);
         b.Property(x => x.Email).HasMaxLength(320);
         b.Property(x => x.JobTitle).HasMaxLength(200);
-        b.Property(x => x.Department).HasMaxLength(200);
         b.Property(x => x.Currency).HasMaxLength(3);
         b.Property(x => x.PaymentDetailsReference).HasMaxLength(200);
         b.Property(x => x.BaseSalary).Money();
         b.Property(x => x.RowVersion).IsRowVersion();
         b.HasOne<Company>().WithMany().HasForeignKey(x => x.CompanyId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne(x => x.Department).WithMany().HasForeignKey(x => x.DepartmentId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<Team>().WithMany().HasForeignKey(x => x.TeamId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<Representative>().WithMany().HasForeignKey(x => x.RepresentativeId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<UserAccount>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
@@ -341,6 +354,20 @@ internal sealed class VacationTransactionConfiguration : IEntityTypeConfiguratio
         b.HasOne<Employee>().WithMany().HasForeignKey(x => x.EmployeeId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<PayrollRun>().WithMany().HasForeignKey(x => x.PayrollRunId).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(x => new { x.CompanyId, x.EmployeeId, x.Date });
+    }
+}
+
+internal sealed class VacationEntitlementConfigurationConfiguration : IEntityTypeConfiguration<VacationEntitlementConfiguration>
+{
+    public void Configure(EntityTypeBuilder<VacationEntitlementConfiguration> b)
+    {
+        b.ToTable("vacation_entitlement_configurations");
+        b.Property(x => x.CountryCode).HasMaxLength(2);
+        b.Property(x => x.Unit).HasMaxLength(50);
+        b.Property(x => x.EntitlementDays).HasPrecision(18, 4);
+        b.Property(x => x.RowVersion).IsRowVersion();
+        b.HasIndex(x => new { x.CompanyId, x.CountryCode, x.EffectiveFrom });
+        b.HasIndex(x => new { x.CompanyId, x.CountryCode, x.IsActive, x.EffectiveFrom });
     }
 }
 

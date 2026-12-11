@@ -28,4 +28,32 @@ Content-Type: application/json
 
 { "employeeId": "{{employeeId}}", "payrollPeriodId": "{{periodId}}", "holidayDate": "2026-01-12" }
 
+### List all vacation entitlements (pagination)
+GET {{ApiService_HostAddress}}/api/v1/companies/{{companyId}}/vacation-entitlements?page=1&pageSize=25
+Authorization: Bearer {{token}}
+Accept: application/json
+
+### Create new vacation entitlement
+POST {{ApiService_HostAddress}}/api/v1/companies/{{companyId}}/vacation-entitlements
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "countryCode": "CO", "entitlementDays": 15, "unit": "working_days", "effectiveFrom": "2026-01-01", "effectiveTo": null }
+
+### Get single vacation entitlement (set entitlementId)
+GET {{ApiService_HostAddress}}/api/v1/companies/{{companyId}}/vacation-entitlements/{{entitlementId}}
+Authorization: Bearer {{token}}
+Accept: application/json
+
+### Update vacation entitlement (set entitlementId)
+PUT {{ApiService_HostAddress}}/api/v1/companies/{{companyId}}/vacation-entitlements/{{entitlementId}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "entitlementDays": 20, "effectiveTo": "2026-12-31", "isActive": true }
+
+### Delete vacation entitlement (set entitlementId)
+DELETE {{ApiService_HostAddress}}/api/v1/companies/{{companyId}}/vacation-entitlements/{{entitlementId}}
+Authorization: Bearer {{token}}
+
 ###
