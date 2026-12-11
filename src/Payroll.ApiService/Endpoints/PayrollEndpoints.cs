@@ -228,6 +228,17 @@ internal static class OperationsEndpoints
             TypedResults.Ok(await s.GetCostSummaryAsync(companyId, periodId, currency ?? "", ct)));
         reports.MapGet("/by-representative", async (Guid companyId, Guid periodId, string? currency, IPayrollReportService s, CancellationToken ct) =>
             TypedResults.Ok(await s.GetByRepresentativeAsync(companyId, periodId, currency ?? "", ct)));
+        reports.MapGet("/{reportType}", async (
+            Guid companyId, string reportType, Guid periodId, string? currency, Guid? employeeId, Guid? teamId,
+            IPayrollReportService s, CancellationToken ct) =>
+            TypedResults.Ok(await s.GetDetailedAsync(companyId, periodId, reportType, currency ?? "", employeeId, teamId, ct)));
+        reports.MapGet("/{reportType}/export", async (
+            Guid companyId, string reportType, Guid periodId, string? currency, Guid? employeeId, Guid? teamId, string? format,
+            IPayrollReportService s, CancellationToken ct) =>
+        {
+            var export = await s.ExportDetailedAsync(companyId, periodId, reportType, currency ?? "", employeeId, teamId, format ?? "csv", ct);
+            return Results.File(export.Content, export.ContentType, export.FileName);
+        });
         reports.MapGet("/payroll-costs/export", async (Guid companyId, Guid periodId, string? currency, string? format, IPayrollReportService s, CancellationToken ct) =>
         {
             if (!string.Equals(format ?? "csv", "csv", StringComparison.OrdinalIgnoreCase))

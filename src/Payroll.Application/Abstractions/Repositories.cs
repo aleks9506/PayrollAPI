@@ -203,10 +203,30 @@ public sealed record ReportLineTotal(
     decimal? UsdRate,
     DateOnly? UsdRateDate);
 
+public sealed record ReportLineDetail(
+    Guid EmployeeId,
+    string EmployeeNumber,
+    string EmployeeName,
+    string Position,
+    Guid? TeamId,
+    string? TeamName,
+    Guid? RepresentativeId,
+    string? RepresentativeName,
+    string ItemCode,
+    string ItemName,
+    PayrollItemCategory Category,
+    CalculationMethod CalculationMethod,
+    decimal Amount,
+    string Currency,
+    decimal? UsdRate,
+    DateOnly? UsdRateDate);
+
 public interface IPayrollReportRepository
 {
     /// <summary>Totals per run, representative and category for approved or closed runs of the period.</summary>
     Task<IReadOnlyList<ReportLineTotal>> GetLineTotalsAsync(Guid companyId, Guid periodId, CancellationToken ct);
+    Task<IReadOnlyList<ReportLineDetail>> GetLineDetailsAsync(
+        Guid companyId, Guid periodId, Guid? employeeId, Guid? teamId, CancellationToken ct);
 
     Task<IReadOnlyDictionary<Guid, string>> GetRepresentativeNamesAsync(Guid companyId, CancellationToken ct);
 }

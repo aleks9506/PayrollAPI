@@ -1,0 +1,11 @@
+@page
+@model Payroll.Web.Pages.Reports.SalaryModel
+@{ ViewData["Title"] = Model.Report?.Title ?? $"{Model.CompanyDisplayName} — Salary"; }
+<h1 class="h3 mb-3">@ViewData["Title"]</h1>
+<partial name="_PayrollGridFilters" model="Model" />
+<div asp-validation-summary="All" class="text-danger"></div>
+@if (Model.Report is { } report)
+{
+    <partial name="_PayrollGridReport" model="report" />
+    <div class="report-actions"><a class="btn btn-outline-secondary" asp-page-handler="Export" asp-route-periodId="@Model.PeriodId" asp-route-currency="@Model.Currency" asp-route-teamId="@Model.TeamId" asp-route-employeeId="@Model.EmployeeId" asp-route-format="xlsx">Export Excel</a> <a class="btn btn-outline-secondary" asp-page-handler="Export" asp-route-periodId="@Model.PeriodId" asp-route-currency="@Model.Currency" asp-route-teamId="@Model.TeamId" asp-route-employeeId="@Model.EmployeeId" asp-route-format="csv">Export CSV</a></div>
+}

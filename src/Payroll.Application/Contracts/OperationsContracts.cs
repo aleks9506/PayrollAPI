@@ -73,5 +73,24 @@ public sealed record RepresentativeReportDto(
 
 public sealed record ReportExport(byte[] Content, string ContentType, string FileName);
 
+public sealed record PayrollReportColumnDto(string Key, string Label, bool IsMonetary);
+public sealed record PayrollReportRowDto(
+    IReadOnlyList<string?> Labels,
+    IReadOnlyList<decimal?> Values);
+public sealed record PayrollReportTotalDto(string Label, IReadOnlyList<decimal?> Values);
+public sealed record PayrollReportDto(
+    string ReportType,
+    string Title,
+    string CompanyName,
+    Guid PeriodId,
+    DateOnly PeriodStart,
+    DateOnly PeriodEnd,
+    string Currency,
+    decimal? Trm,
+    DateOnly? ConversionDate,
+    IReadOnlyList<PayrollReportColumnDto> Columns,
+    IReadOnlyList<PayrollReportRowDto> Rows,
+    IReadOnlyList<PayrollReportTotalDto> Totals);
+
 public sealed record AuditEventDto(
     Guid Id, Guid ActorUserId, string Action, string EntityType, Guid EntityId, DateTime OccurredAtUtc, string? MetadataJson);

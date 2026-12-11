@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using ClosedXML.Excel;
 using Payroll.Application.Abstractions;
 using Payroll.Application.Calculation;
 using Payroll.Application.Common;
@@ -120,6 +121,10 @@ public interface IPayrollReportService
     Task<CostSummaryDto> GetCostSummaryAsync(Guid companyId, Guid periodId, string currency, CancellationToken ct);
     Task<RepresentativeReportDto> GetByRepresentativeAsync(Guid companyId, Guid periodId, string currency, CancellationToken ct);
     Task<ReportExport> ExportCsvAsync(Guid companyId, Guid periodId, string currency, CancellationToken ct);
+    Task<PayrollReportDto> GetDetailedAsync(
+        Guid companyId, Guid periodId, string reportType, string currency, Guid? employeeId, Guid? teamId, CancellationToken ct);
+    Task<ReportExport> ExportDetailedAsync(
+        Guid companyId, Guid periodId, string reportType, string currency, Guid? employeeId, Guid? teamId, string format, CancellationToken ct);
 }
 
 public sealed class PayrollReportService(
@@ -129,6 +134,8 @@ public sealed class PayrollReportService(
     IPayrollReportRepository reports) : IPayrollReportService
 {
     private static readonly CompanyRole[] Readers = [.. CompanyRoles.Staff];
+    private static readonly string[] DetailedTypes =
+        ["colombia-team", "salary", "social-security", "team-payroll", "statutory-benefits", "total-by-representative"];
 
     public async Task<CostSummaryDto> GetCostSummaryAsync(Guid companyId, Guid periodId, string currency, CancellationToken ct)
     {
@@ -167,6 +174,270 @@ public sealed class PayrollReportService(
 
         return new ReportExport(Encoding.UTF8.GetBytes(sb.ToString()), "text/csv", $"payroll-{periodId}-{report.Currency}.csv");
     }
+
+    public async Task<PayrollReportDto> GetDetailedAsync(
+        Guid companyId, Guid periodId, string reportType, string currency, Guid? employeeId, Guid? teamId, CancellationToken ct)
+    {
+        var (company, period, target, details) = await LoadDetailsAsync(
+            companyId, periodId, reportType, currency, employeeId, teamId, ct);
+        var title = Title(company.LegalName, reportType);
+        var rate = details.Select(x => x.UsdRate).FirstOrDefault(x => x is not null);
+        var rateDate = details.Select(x => x.UsdRateDate).FirstOrDefault(x => x is not null);
+        if (target == "USD" && rate is null)
+        {
+            throw new ConflictException("The selected payroll run has no stored exchange rate; USD conversion is unavailable.");
+        }
+
+        return BuildReport(reportType, title, company.LegalName, period, target, rate, rateDate, details);
+    }
+
+    public async Task<ReportExport> ExportDetailedAsync(
+        Guid companyId, Guid periodId, string reportType, string currency, Guid? employeeId, Guid? teamId, string format, CancellationToken ct)
+    {
+        var report = await GetDetailedAsync(companyId, periodId, reportType, currency, employeeId, teamId, ct);
+        var safeTitle = Sanitize($"{report.CompanyName}_{ReportName(reportType)}_{report.PeriodEnd:yyyy-MM}");
+        if (string.Equals(format, "csv", StringComparison.OrdinalIgnoreCase))
+        {
+            return new ReportExport(ToCsv(report), "text/csv; charset=utf-8", $"{safeTitle}.csv");
+        }
+
+        if (string.Equals(format, "xlsx", StringComparison.OrdinalIgnoreCase))
+        {
+            return new ReportExport(ToExcel(report), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"{safeTitle}.xlsx");
+        }
+
+        throw new RequestValidationException(nameof(format), "Supported report formats are csv and xlsx.");
+    }
+
+    private async Task<(Company Company, PayrollPeriod Period, string Currency, IReadOnlyList<ReportLineDetail> Details)> LoadDetailsAsync(
+        Guid companyId, Guid periodId, string reportType, string currency, Guid? employeeId, Guid? teamId, CancellationToken ct)
+    {
+        await access.RequireAsync(companyId, Readers, ct);
+        if (!DetailedTypes.Contains(reportType, StringComparer.OrdinalIgnoreCase))
+        {
+            throw new RequestValidationException(nameof(reportType), "The requested report is not supported.");
+        }
+
+        var period = await periods.GetByIdAsync(companyId, periodId, ct) ?? throw new NotFoundException("PayrollPeriod", periodId);
+        var company = await companies.GetByIdAsync(companyId, ct) ?? throw new NotFoundException("Company", companyId);
+        var target = string.IsNullOrWhiteSpace(currency) ? company.BaseCurrency : currency.ToUpperInvariant();
+        if (target != company.BaseCurrency && target != "USD")
+        {
+            throw new RequestValidationException(nameof(currency), $"Supported currencies are {company.BaseCurrency} and USD.");
+        }
+
+        return (company, period, target, await reports.GetLineDetailsAsync(companyId, periodId, employeeId, teamId, ct));
+    }
+
+    private static PayrollReportDto BuildReport(
+        string reportType, string title, string companyName, PayrollPeriod period, string currency,
+        decimal? rate, DateOnly? rateDate, IReadOnlyList<ReportLineDetail> details)
+    {
+        IReadOnlyList<PayrollReportColumnDto> columns = reportType.ToLowerInvariant() switch
+        {
+            "colombia-team" => [new("position", "Position", false), new("employee", "Employee Name", false), new("amount", "Amount", true), new("commission", "Commission", true)],
+            "salary" => [new("employee", "Employee Name", false), new("monthly", "Monthly Payment", true), new("connectivity", "Connectivity Allowance", true), new("total", "Total", true)],
+            "social-security" => [new("employee", "Employee Name", false), new("health", "Healthcare", true), new("arl", "Workplace Risk Coverage (ARL)", true), new("pension", "Pension", true), new("family", "Family Compensation Fund", true), new("total", "Total", true)],
+            "team-payroll" => [new("summary", "Summary", false), new("cop", "COP", true), new("usd", "USD", true)],
+            "statutory-benefits" => [new("employee", "Employee Name", false), new("severance", "Severance Pay", true), new("interest", "Severance Interest", true), new("bonus", "Service Bonus", true), new("vacation", "Vacation", true), new("equipment", "Work-related Equipment", true), new("total", "Total", true)],
+            _ => [new("representative", "Representative", false), new("cop", "COP", true), new("usd", "USD", true)]
+        };
+
+        var rows = new List<PayrollReportRowDto>();
+        switch (reportType.ToLowerInvariant())
+        {
+            case "colombia-team":
+                foreach (var group in details.GroupBy(x => x.EmployeeId).OrderBy(x => x.First().EmployeeName))
+                {
+                    var first = group.First();
+                    rows.Add(new(["" + first.Position, first.EmployeeName],
+                        [Sum(group, x => x.Category == PayrollItemCategory.Earning && !IsCommission(x), currency, false),
+                         Sum(group, IsCommission, currency, false)]));
+                }
+                break;
+            case "salary":
+                foreach (var group in details.GroupBy(x => x.EmployeeId).OrderBy(x => x.First().EmployeeName))
+                {
+                    var first = group.First();
+                    var monthly = Sum(group, x => x.CalculationMethod == CalculationMethod.BaseSalary, currency, false);
+                    var connectivity = Sum(group, IsConnectivity, currency, false);
+                    rows.Add(new([first.EmployeeName], [monthly, connectivity, monthly + connectivity]));
+                }
+                break;
+            case "social-security":
+                foreach (var group in details.GroupBy(x => x.EmployeeId).OrderBy(x => x.First().EmployeeName))
+                {
+                    var first = group.First();
+                    var health = Sum(group, IsHealth, currency, false);
+                    var arl = Sum(group, IsArl, currency, false);
+                    var pension = Sum(group, IsPension, currency, false);
+                    var family = Sum(group, IsFamily, currency, false);
+                    rows.Add(new([first.EmployeeName], [health, arl, pension, family, health + arl + pension + family]));
+                }
+                break;
+            case "team-payroll":
+                AddSummary(rows, "Salary", details, x => x.CalculationMethod == CalculationMethod.BaseSalary, rate);
+                AddSummary(rows, "Social Security", details, IsSocial, rate);
+                AddSummary(rows, "Employee Benefits", details, IsBenefit, rate);
+                break;
+            case "statutory-benefits":
+                foreach (var group in details.GroupBy(x => x.EmployeeId).OrderBy(x => x.First().EmployeeName))
+                {
+                    var first = group.First();
+                    var values = new[]
+                    {
+                        SumNullable(group, IsSeverance, currency),
+                        SumNullable(group, IsSeveranceInterest, currency),
+                        SumNullable(group, IsServiceBonus, currency),
+                        SumNullable(group, IsVacation, currency),
+                        SumNullable(group, IsEquipment, currency)
+                    };
+                    rows.Add(new([first.EmployeeName], [.. values, values.Where(x => x is not null).Sum(x => x ?? 0m)]));
+                }
+                break;
+            case "total-by-representative":
+                foreach (var group in details.GroupBy(x => x.RepresentativeName ?? "Unassigned").OrderBy(x => x.Key))
+                {
+                    var cop = group.Sum(x => x.Amount);
+                    rows.Add(new([group.Key], [Money.Round(cop), rate is null ? null : Money.Round(cop * rate.Value)]));
+                }
+                break;
+        }
+
+        IReadOnlyList<PayrollReportTotalDto> totals = rows.Count == 0
+            ? Array.Empty<PayrollReportTotalDto>()
+            : [new PayrollReportTotalDto("Total", [.. Enumerable.Range(0, rows[0].Values.Count)
+                .Select(i => rows.Sum(r => r.Values.ElementAtOrDefault(i) ?? 0m))])];
+        return new PayrollReportDto(reportType, title, companyName, period.Id, period.StartDate, period.EndDate,
+            currency, rate, rateDate, columns, rows, totals);
+    }
+
+    private static void AddSummary(List<PayrollReportRowDto> rows, string label, IEnumerable<ReportLineDetail> details,
+        Func<ReportLineDetail, bool> predicate, decimal? rate)
+    {
+        var cop = Sum(details, predicate, "COP", false);
+        rows.Add(new([label], [cop, rate is null ? null : Money.Round(cop * rate.Value)]));
+    }
+
+    private static decimal Sum(IEnumerable<ReportLineDetail> details, Func<ReportLineDetail, bool> predicate, string currency, bool nullable) =>
+        Money.Round(details.Where(predicate).Sum(x => Converted(x, currency)));
+
+    private static decimal? SumNullable(IEnumerable<ReportLineDetail> details, Func<ReportLineDetail, bool> predicate, string currency)
+    {
+        var matching = details.Where(predicate).ToList();
+        return matching.Count == 0 ? null : Sum(matching, _ => true, currency, false);
+    }
+
+    private static decimal Converted(ReportLineDetail line, string currency) =>
+        currency == "USD" && line.UsdRate is { } rate ? line.Amount * rate : line.Amount;
+
+    private static bool IsCommission(ReportLineDetail x) => x.ItemCode.Equals("COMMISSION", StringComparison.OrdinalIgnoreCase);
+    private static bool IsConnectivity(ReportLineDetail x) => Has(x, "CONNECTIVITY", "CONECTIVIDAD");
+    private static bool IsHealth(ReportLineDetail x) => Has(x, "HEALTH", "SALUD");
+    private static bool IsArl(ReportLineDetail x) => Has(x, "ARL", "RISK", "RIESGO");
+    private static bool IsPension(ReportLineDetail x) => Has(x, "PENSION", "PENSIÓN");
+    private static bool IsFamily(ReportLineDetail x) => Has(x, "FAMILY", "FAMILIAR", "COMPENSATION", "COMPENSACION", "CAJA");
+    private static bool IsSocial(ReportLineDetail x) => IsHealth(x) || IsArl(x) || IsPension(x) || IsFamily(x);
+    private static bool IsSeverance(ReportLineDetail x) => Has(x, "SEVERANCE", "CESANT");
+    private static bool IsSeveranceInterest(ReportLineDetail x) => Has(x, "SEVERANCE_INTEREST", "INTEREST", "INTERESES");
+    private static bool IsServiceBonus(ReportLineDetail x) => Has(x, "SERVICE_BONUS", "BONUS", "PRIMA");
+    private static bool IsVacation(ReportLineDetail x) => Has(x, "VACATION", "VACACIONES");
+    private static bool IsEquipment(ReportLineDetail x) => Has(x, "EQUIPMENT", "DOTACION");
+    private static bool IsBenefit(ReportLineDetail x) => IsSeverance(x) || IsSeveranceInterest(x) || IsServiceBonus(x) || IsVacation(x) || IsEquipment(x);
+    private static bool Has(ReportLineDetail x, params string[] terms) =>
+        terms.Any(term => x.ItemCode.Contains(term, StringComparison.OrdinalIgnoreCase)
+            || x.ItemName.Contains(term, StringComparison.OrdinalIgnoreCase));
+
+    private static string ReportName(string type) => type switch
+    {
+        "colombia-team" => "Colombia Team",
+        "salary" => "Salary",
+        "social-security" => "Social Security",
+        "team-payroll" => "Team's Payroll",
+        "statutory-benefits" => "Statutory Employee Benefits",
+        _ => "Total by Representative"
+    };
+
+    private static string Title(string companyName, string type) => $"{companyName} — {ReportName(type)}";
+
+    private static string Sanitize(string value)
+    {
+        var invalid = Path.GetInvalidFileNameChars();
+        return string.Concat(value.Select(c => invalid.Contains(c) || c is '—' or '/' or '\\' ? '_' : c));
+    }
+
+    private static byte[] ToCsv(PayrollReportDto report)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine(Csv(report.Title));
+        sb.AppendLine(Csv($"Company: {report.CompanyName}"));
+        sb.AppendLine(Csv($"Period: {report.PeriodStart:yyyy-MM-dd} to {report.PeriodEnd:yyyy-MM-dd}"));
+        if (report.Trm is { } rate) sb.AppendLine(Csv($"TRM: {rate.ToString(CultureInfo.InvariantCulture)} ({report.ConversionDate:yyyy-MM-dd})"));
+        sb.AppendLine(string.Join(',', report.Columns.Select(c => Csv(c.Label))));
+        foreach (var row in report.Rows)
+        {
+            sb.AppendLine(string.Join(',', row.Labels.Concat(row.Values.Select(v => v?.ToString(CultureInfo.InvariantCulture) ?? ""))));
+        }
+        foreach (var total in report.Totals)
+        {
+            sb.AppendLine(string.Join(',', new[] { Csv(total.Label) }.Concat(total.Values.Select(v => v?.ToString(CultureInfo.InvariantCulture) ?? ""))));
+        }
+        return Encoding.UTF8.GetBytes(sb.ToString());
+    }
+
+    private static byte[] ToExcel(PayrollReportDto report)
+    {
+        using var workbook = new XLWorkbook();
+        var sheet = workbook.Worksheets.Add("Report");
+        sheet.Cell(1, 1).Value = report.Title;
+        sheet.Cell(2, 1).Value = $"Company: {report.CompanyName}";
+        sheet.Cell(3, 1).Value = $"Period: {report.PeriodStart:yyyy-MM-dd} to {report.PeriodEnd:yyyy-MM-dd}";
+        if (report.Trm is { } rate)
+        {
+            sheet.Cell(4, 1).Value = "TRM";
+            sheet.Cell(4, 2).Value = rate;
+            sheet.Cell(4, 3).Value = report.ConversionDate?.ToString("yyyy-MM-dd");
+        }
+        var headerRow = report.Trm is null ? 5 : 6;
+        for (var i = 0; i < report.Columns.Count; i++)
+        {
+            sheet.Cell(headerRow, i + 1).Value = report.Columns[i].Label;
+        }
+        for (var r = 0; r < report.Rows.Count; r++)
+        {
+            var row = report.Rows[r];
+            for (var c = 0; c < row.Labels.Count; c++) sheet.Cell(headerRow + 1 + r, c + 1).Value = row.Labels[c];
+            for (var c = 0; c < row.Values.Count; c++)
+            {
+                if (row.Values[c] is { } value) sheet.Cell(headerRow + 1 + r, row.Labels.Count + c + 1).Value = value;
+            }
+        }
+        var totalRow = headerRow + 1 + report.Rows.Count;
+        foreach (var total in report.Totals)
+        {
+            sheet.Cell(totalRow, 1).Value = total.Label;
+            for (var c = 0; c < total.Values.Count; c++)
+            {
+                if (total.Values[c] is { } value) sheet.Cell(totalRow, c + 1).Value = value;
+            }
+        }
+        sheet.Row(headerRow).Style.Font.Bold = true;
+        sheet.Row(headerRow).Style.Fill.BackgroundColor = XLColor.LightBlue;
+        sheet.Row(totalRow).Style.Font.Bold = true;
+        sheet.Row(totalRow).Style.Fill.BackgroundColor = XLColor.LightBlue;
+        sheet.Columns().AdjustToContents();
+        using var stream = new MemoryStream();
+        workbook.SaveAs(stream);
+        return stream.ToArray();
+    }
+
+    private static string Csv(string? value)
+    {
+        if (string.IsNullOrEmpty(value)) return "";
+        if ("=+-@".Contains(value[0])) value = "'" + value;
+        return $"\"{value.Replace("\"", "\"\"")}\"";
+    }
+
 
     private async Task<(string Currency, IReadOnlyList<ReportLineTotal> Totals, IReadOnlyDictionary<Guid, string> Names)> LoadAsync(
         Guid companyId, Guid periodId, string currency, CancellationToken ct)
@@ -213,11 +484,4 @@ public sealed class PayrollReportService(
                 .Select(g => g.First())
                 .Select(t => new AppliedRateDto(t.RunId, "COP", "USD", t.UsdRate!.Value, t.UsdRateDate!.Value))];
 
-    private static string Csv(string? value)
-    {
-        if (string.IsNullOrEmpty(value)) return "";
-        // Prefix formula-triggering characters to avoid spreadsheet injection.
-        if ("=+-@".Contains(value[0])) value = "'" + value;
-        return $"\"{value.Replace("\"", "\"\"")}\"";
-    }
 }

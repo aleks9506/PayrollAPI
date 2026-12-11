@@ -421,6 +421,8 @@ public interface IOperationsApi
 
     Task<CostSummaryDto> CostsAsync(Guid periodId, string currency, CancellationToken ct);
     Task<RepresentativeReportDto> ByRepresentativeAsync(Guid periodId, string currency, CancellationToken ct);
+    Task<PayrollReportDto> PayrollReportAsync(string reportType, Guid periodId, string? currency, Guid? employeeId, Guid? teamId, CancellationToken ct);
+    Task<ApiFile> ExportPayrollReportAsync(string reportType, Guid periodId, string? currency, Guid? employeeId, Guid? teamId, string format, CancellationToken ct);
     Task<ApiFile> ExportCostsAsync(Guid periodId, string currency, CancellationToken ct);
     Task<PagedResult<AuditEventDto>> AuditAsync(DateTime? from, DateTime? to, string? entityType, int page, int pageSize, CancellationToken ct);
 }
@@ -429,6 +431,12 @@ public sealed class OperationsApi(PayrollApiClient api, IUserContext me) : IOper
 {
     private string Base => $"companies/{me.RequireCompanyId()}";
     private static string U(string path, params (string, object?)[] q) => PayrollApiClient.Url(path, q);
+    public Task<PayrollReportDto> PayrollReportAsync(string reportType, Guid periodId, string? currency, Guid? employeeId, Guid? teamId, CancellationToken ct) =>
+        api.GetAsync<PayrollReportDto>(U($"{Base}/reports/{reportType}", ("periodId", periodId), ("currency", currency), ("employeeId", employeeId), ("teamId", teamId)), ct);
+
+    public Task<ApiFile> ExportPayrollReportAsync(string reportType, Guid periodId, string? currency, Guid? employeeId, Guid? teamId, string format, CancellationToken ct) =>
+        api.GetFileAsync(U($"{Base}/reports/{reportType}/export",
+            ("periodId", periodId), ("currency", currency), ("employeeId", employeeId), ("teamId", teamId), ("format", format)), ct);
 
     public Task<VacationBalanceDto> VacationBalanceAsync(Guid e, DateOnly? asOfDate, CancellationToken ct) =>
         api.GetAsync<VacationBalanceDto>(U($"{Base}/employees/{e}/vacation", ("asOf", asOfDate)), ct);

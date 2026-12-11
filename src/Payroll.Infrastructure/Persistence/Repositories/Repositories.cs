@@ -474,6 +474,44 @@ internal sealed class PayStubRepository(PayrollDbContext db) : IPayStubRepositor
 
 internal sealed class PayrollReportRepository(PayrollDbContext db) : IPayrollReportRepository
 {
+    public async Task<IReadOnlyList<ReportLineDetail>> GetLineDetailsAsync(
+        Guid companyId, Guid periodId, Guid? employeeId, Guid? teamId, CancellationToken ct)
+    {
+        var runId = await db.PayrollRuns.AsNoTracking()
+            .Where(r => r.CompanyId == companyId && r.PayrollPeriodId == periodId
+                && (r.Status == PayrollRunStatus.Approved || r.Status == PayrollRunStatus.Closed))
+            .OrderByDescending(r => r.CreatedAtUtc)
+            .ThenByDescending(r => r.Id)
+            .Select(r => (Guid?)r.Id)
+            .FirstOrDefaultAsync(ct);
+
+        if (runId is null)
+        {
+            return [];
+        }
+
+        var query =
+            from l in db.PayrollLines.AsNoTracking()
+            join run in db.PayrollRuns.AsNoTracking() on l.PayrollRunId equals run.Id
+            join e in db.Employees.AsNoTracking() on l.EmployeeId equals e.Id
+            join d in db.PayrollItemDefinitions.AsNoTracking() on l.ItemDefinitionId equals d.Id
+            join t0 in db.Teams.AsNoTracking() on e.TeamId equals t0.Id into teams
+            from t in teams.DefaultIfEmpty()
+            join r0 in db.Representatives.AsNoTracking() on e.RepresentativeId equals r0.Id into reps
+            from r in reps.DefaultIfEmpty()
+            where l.CompanyId == companyId && l.PayrollRunId == runId.Value
+                && (employeeId == null || e.Id == employeeId)
+                && (teamId == null || e.TeamId == teamId)
+            select new ReportLineDetail(
+                e.Id, e.EmployeeNumber, e.FirstName + " " + e.LastName, e.JobTitle,
+                e.TeamId, t == null ? null : t.Name,
+                e.RepresentativeId, r == null ? null : r.Name,
+                d.Code, d.Name, l.Category, d.CalculationMethod, l.Amount, l.Currency,
+                run.UsdExchangeRate, run.UsdExchangeRateDate);
+
+        return await query.ToListAsync(ct);
+    }
+
     public async Task<IReadOnlyList<ReportLineTotal>> GetLineTotalsAsync(Guid companyId, Guid periodId, CancellationToken ct)
     {
         var rows = await (from l in db.PayrollLines.AsNoTracking()

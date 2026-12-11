@@ -1,0 +1,38 @@
+@using Payroll.Web
+@model Payroll.Web.Api.PayrollReportDto
+<div class="report-sheet">
+    <div class="report-title-band">@Model.Title</div>
+    <div class="report-meta">Company: @Model.CompanyName · Period: @Fmt.Date(Model.PeriodStart) → @Fmt.Date(Model.PeriodEnd) · Currency: @Model.Currency</div>
+    @if (Model.Trm is { } trm)
+    {
+        <div class="report-meta">TRM: @Fmt.Number(trm) · Conversion date: @Fmt.Date(Model.ConversionDate)</div>
+    }
+    <div class="table-responsive">
+        <table class="table report-grid">
+            <thead>
+                <tr>
+                @foreach (var column in Model.Columns)
+                {
+                    <th class="@(column.IsMonetary ? "money" : "")">@column.Label</th>
+                }
+                </tr>
+            </thead>
+            <tbody>
+            @foreach (var row in Model.Rows)
+            {
+                <tr>
+                    @foreach (var label in row.Labels) { <td>@(label ?? "—")</td> }
+                    @foreach (var value in row.Values) { <td class="money">@(value is null ? "Not configured" : Fmt.Money(value))</td> }
+                </tr>
+            }
+            @foreach (var total in Model.Totals)
+            {
+                <tr class="report-total">
+                    <th>@total.Label</th>
+                    @foreach (var value in total.Values) { <th class="money">@(value is null ? "Not configured" : Fmt.Money(value))</th> }
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+</div>

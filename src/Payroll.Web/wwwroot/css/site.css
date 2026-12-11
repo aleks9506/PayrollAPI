@@ -15,3 +15,12 @@ pre.json { background: #f8f9fa; padding: .5rem; border-radius: .25rem; max-heigh
 .cal-swatch { display: inline-block; width: 1rem; height: 1rem; vertical-align: middle; border-radius: .2rem; margin-right: .35rem; }
 .cal-swatch-holiday { background: #c00000; }
 .cal-swatch-normal { background: #000; }
+
+.report-sheet { background: #fff; }
+.report-title-band { background: #d9ead3; border: 1px solid #b6d7a8; color: #17365d; font-weight: 700; text-align: center; padding: .55rem; }
+.report-meta { color: #495057; font-size: .9rem; padding: .35rem 0; }
+.report-grid { --bs-table-bg: #fff; border-collapse: collapse; margin-bottom: .75rem; }
+.report-grid th, .report-grid td { border-bottom: 1px solid #d9dee3; padding: .4rem .55rem; color: #212529; }
+.report-grid thead th { background: #d9eaf7; border-top: 1px solid #9fbad0; border-bottom: 2px solid #7899b5; font-weight: 700; }
+.report-grid .report-total th { background: #d9eaf7; border-top: 2px solid #7899b5; font-weight: 700; }
+.report-actions { margin-top: .75rem; display: flex; gap: .5rem; }
