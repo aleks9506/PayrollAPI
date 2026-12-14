@@ -3,7 +3,13 @@
 @{
     ViewData["Title"] = "Dashboard";
 }
-<h1 class="h3 mb-3">Dashboard — @Me.Company?.Name</h1>
+<div class="page-heading">
+    <div>
+        <p class="eyebrow">Workspace overview</p>
+        <h1 class="h2 mb-1">Dashboard</h1>
+        <p class="page-subtitle mb-0">@Me.Company?.Name</p>
+    </div>
+</div>
 
 @if (!Model.IsStaff)
 {
@@ -14,7 +20,12 @@
 
 @if (Model.Period is null)
 {
-    <div class="alert alert-info">No payroll periods exist yet. <a asp-page="/Periods/Index">Create a payroll period</a> to begin.</div>
+    <div class="app-empty-state">
+        <div class="app-empty-icon" aria-hidden="true">＋</div>
+        <h2 class="h5">Set up your first payroll period</h2>
+        <p class="text-muted">Create a period before calculating or approving payroll.</p>
+        <a class="btn btn-primary" asp-page="/Periods/Index">Create a payroll period</a>
+    </div>
     return;
 }
 
@@ -31,10 +42,10 @@
     <div class="col-auto"><button class="btn btn-secondary" type="submit">Show</button></div>
 </form>
 
-<div class="row g-3">
+<div class="row g-4">
     <div class="col-lg-5">
-        <div class="card">
-            <div class="card-header">Payroll runs by status</div>
+        <div class="card app-panel h-100">
+            <div class="card-header"><span>Payroll runs by status</span><span class="section-kicker">Selected period</span></div>
             <div class="card-body">
                 @if (!Model.PeriodRuns.Any())
                 {
@@ -62,8 +73,8 @@
         </div>
     </div>
     <div class="col-lg-7">
-        <div class="card">
-            <div class="card-header">Cost summary (approved/closed runs)</div>
+        <div class="card app-panel h-100">
+            <div class="card-header"><span>Cost summary</span><span class="section-kicker">Approved / closed</span></div>
             <div class="card-body">
                 @if (Model.Costs is { } c)
                 {

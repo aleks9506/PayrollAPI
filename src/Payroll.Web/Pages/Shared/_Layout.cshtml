@@ -12,10 +12,14 @@
     var company = Me.Company;
     bool Show(params CompanyRole[] roles) => Me.IsAuthenticated && Me.IsInRole(roles);
 }
+<a class="skip-link" href="#main-content">Skip to main content</a>
 <header>
-    <nav class="navbar navbar-expand-lg navbar-dark bg-dark">
+    <nav class="navbar navbar-expand-lg navbar-dark app-navbar">
         <div class="container-fluid">
-            <a class="navbar-brand" asp-page="/Index">Payroll</a>
+            <a class="navbar-brand app-brand" asp-page="/Index">
+                <span class="app-brand-mark" aria-hidden="true">P</span>
+                <span>Payroll</span>
+            </a>
             @if (Me.IsAuthenticated)
             {
                 <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#nav" aria-controls="nav" aria-expanded="false" aria-label="Toggle navigation">
@@ -96,7 +100,7 @@
                         }
                         <li class="nav-item"><a class="nav-link" asp-page="/Companies/Index">Companies</a></li>
                     </ul>
-                    <div class="navbar-text me-3">
+                    <div class="navbar-text app-company-switcher me-lg-3">
                         @if (company is not null)
                         {
                             <a class="text-decoration-none" asp-page="/Companies/Select" title="Switch company">@company.Name · @company.Role</a>
@@ -106,7 +110,7 @@
                             <a class="text-decoration-none" asp-page="/Companies/Select">Select company</a>
                         }
                     </div>
-                    <span class="navbar-text me-3">@Me.DisplayName</span>
+                    <span class="navbar-text app-user-name me-3">@Me.DisplayName</span>
                     <form method="post" asp-page="/Account/Logout" class="d-inline">
                         <button class="btn btn-outline-light btn-sm" type="submit">Sign out</button>
                     </form>
@@ -115,7 +119,7 @@
         </div>
     </nav>
 </header>
-<main class="container-fluid py-4">
+<main id="main-content" class="container-fluid app-main py-4" tabindex="-1">
     <partial name="_Flash" />
     @RenderBody()
 </main>

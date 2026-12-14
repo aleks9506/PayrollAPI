@@ -5,7 +5,13 @@
     ViewData["Title"] = "Members";
     var roles = Html.GetEnumSelectList<CompanyRole>();
 }
-<h1 class="h3 mb-3">Members and roles — @Me.Company?.Name</h1>
+<div class="page-heading">
+    <div>
+        <p class="eyebrow">Access management</p>
+        <h1 class="h2 mb-1">Members and roles</h1>
+        <p class="page-subtitle mb-0">@Me.Company?.Name</p>
+    </div>
+</div>
 @if (!string.IsNullOrEmpty(Model.TemporaryPassword))
 {
     <div class="alert alert-warning">
@@ -14,7 +20,8 @@
         <code>@Model.TemporaryPassword</code>
     </div>
 }
-<table class="table table-sm align-middle">
+<div class="table-responsive app-table-wrap">
+<table class="table table-sm align-middle app-table">
     <thead><tr><th>User ID</th><th>User name</th><th>Role</th><th>Active</th><th></th></tr></thead>
     <tbody>
     @foreach (var m in Model.Result.Items)
@@ -27,7 +34,10 @@
                     <input type="hidden" name="userId" value="@m.UserId" />
                 </form>
             </td>
-            <td><strong>@m.UserDisplayName</strong><br /><small class="text-muted">@m.UserEmail</small></td>
+            <td>
+                <strong>@(Model.EmployeeNamesByEmail.TryGetValue(m.UserEmail, out var employeeName) ? employeeName : m.UserDisplayName)</strong>
+                <br /><small class="text-muted">@m.UserEmail</small>
+            </td>
             <td>
                 <select form="@updateFormId" name="role" class="form-select form-select-sm w-auto">
                     @foreach (var r in Enum.GetValues<CompanyRole>())
@@ -61,18 +71,34 @@
     }
     </tbody>
 </table>
+</div>
 <partial name="_Pager" model="new PagerModel(Model.Result.Page, Model.Result.PageSize, Model.Result.TotalCount)" />
 
-<div class="card form-inline-card mt-3">
+<div class="card app-panel form-inline-card mt-4">
     <div class="card-header">Add member</div>
     <div class="card-body">
+        <p class="text-muted small">Choose an active employee with an email address. The email must already belong to a user account; employees already assigned to this company are not shown.</p>
         <form method="post" asp-page-handler="Add">
             <div asp-validation-summary="All" class="text-danger"></div>
             <div class="row g-3 mb-3">
-                <div class="col-md-6"><label asp-for="Input.Email" class="form-label"></label><input asp-for="Input.Email" class="form-control" /><span asp-validation-for="Input.Email" class="text-danger"></span></div>
+                <div class="col-md-6">
+                    <label asp-for="Input.Email" class="form-label">Active employee</label>
+                    <select asp-for="Input.Email" class="form-select">
+                        <option value="">Select an employee…</option>
+                        @foreach (var employee in Model.AvailableEmployees)
+                        {
+                            <option value="@employee.Email">@employee.FullName — @employee.EmployeeNumber (@employee.Email)</option>
+                        }
+                    </select>
+                    <span asp-validation-for="Input.Email" class="text-danger"></span>
+                    @if (Model.AvailableEmployees.Count == 0)
+                    {
+                        <div class="form-text">No eligible active employees are available. Confirm that the employee has an email and is not already a member.</div>
+                    }
+                </div>
                 <div class="col-md-4"><label asp-for="Input.Role" class="form-label"></label><select asp-for="Input.Role" asp-items="roles" class="form-select"></select></div>
             </div>
-            <button class="btn btn-primary" type="submit">Add</button>
+            <button class="btn btn-primary" type="submit" disabled="@(Model.AvailableEmployees.Count == 0)">Add member</button>
         </form>
     </div>
 </div>

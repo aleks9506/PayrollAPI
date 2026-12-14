@@ -7,9 +7,13 @@
 }
 @if (!string.IsNullOrEmpty(success))
 {
-    <div class="alert alert-success" role="status">@success</div>
+    <div class="alert app-alert app-alert-success" role="status">
+        <span class="app-alert-icon" aria-hidden="true">✓</span><span>@success</span>
+    </div>
 }
 @if (!string.IsNullOrEmpty(failure))
 {
-    <div class="alert alert-danger" role="alert">@failure</div>
+    <div class="alert app-alert app-alert-danger" role="alert">
+        <span class="app-alert-icon" aria-hidden="true">!</span><span>@failure</span>
+    </div>
 }
