@@ -9,6 +9,7 @@ using Payroll.ApiService.Infrastructure;
 using Payroll.Application;
 using Payroll.Application.Abstractions;
 using Payroll.Application.Services;
+using Payroll.Application.Options;
 using Payroll.Infrastructure;
 using Payroll.Infrastructure.Security;
 
@@ -25,6 +26,18 @@ builder.Host.UseDefaultServiceProvider((_, options) =>
 
 // Dependency injection: Application (use cases, calculation) <- Infrastructure (EF Core, security, storage).
 builder.Services.AddApplication();
+builder.Services.AddOptions<StatutoryPayrollOptions>()
+    .Configure(options =>
+    {
+        options.AllowDevelopmentFallbacks = builder.Environment.IsDevelopment()
+            && builder.Configuration.GetValue<bool>("Payroll:Development:AllowStatutoryFallbacks");
+    });
+builder.Services.AddOptions<ReportingOptions>()
+    .Configure(options =>
+    {
+        options.AllowUnfinalizedRuns = builder.Environment.IsDevelopment()
+            && builder.Configuration.GetValue<bool>("Payroll:Development:AllowUnfinalizedReports");
+    });
 builder.Services.AddInfrastructure(builder.Configuration, builder.Environment.IsDevelopment());
 builder.Services.Configure<AuthSettings>(builder.Configuration.GetSection("Auth"));
 builder.Services.Configure<Payroll.Application.Countries.HolidayPremiumOptions>(
@@ -107,6 +120,7 @@ api.MapAuthEndpoints();
 api.MapCompanyEndpoints();
 api.MapPeopleEndpoints();
 api.MapPayrollSetupEndpoints();
+api.MapBenefitsEndpoints();
 api.MapStatutoryPayrollEndpoints();
 api.MapPayrollRunEndpoints();
 api.MapOperationsEndpoints();

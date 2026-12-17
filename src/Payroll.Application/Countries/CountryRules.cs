@@ -30,6 +30,7 @@ public interface ICountryPayrollRulesProvider
     /// Implementations must never fall back to a rule from another date.
     /// </summary>
     Task<CountryRule?> FindRuleAsync(string countryCode, string ruleCode, DateOnly effectiveDate, string jurisdiction, CancellationToken ct);
+    Task<CountryRule?> FindLatestRuleAsync(string countryCode, string ruleCode, string jurisdiction, CancellationToken ct);
 }
 
 public static class CountryPayrollRulesProviderExtensions

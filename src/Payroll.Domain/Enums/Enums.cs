@@ -15,6 +15,10 @@ public enum PayType { Salaried, Hourly, Commission }
 
 public enum EmploymentStatus { Active, Inactive, Terminated }
 
+public enum WorkModality { OnSite, Hybrid, Telework, WorkFromHome }
+
+public enum AllowanceType { Transportation, DigitalConnectivity }
+
 public enum PayrollPeriodStatus { Open, Cancelled }
 
 public enum PayrollRunStatus

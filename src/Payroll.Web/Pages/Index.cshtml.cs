@@ -32,7 +32,7 @@ public sealed class IndexModel(IPayrollSetupApi setup, IPayrollRunApi runs, IOpe
 
         PeriodRuns = (await runs.RunsAsync(null, Period.Id, 1, 200, Ct)).Items;
 
-        // Cost reports only cover approved/closed runs; anything else is shown as a note, not an error.
+        // The API applies the environment-specific reportability rule; failures are shown as a note.
         try
         {
             Costs = await operations.CostsAsync(Period.Id, Me.Company?.Currency ?? string.Empty, Ct);

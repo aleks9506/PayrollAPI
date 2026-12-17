@@ -99,6 +99,11 @@ internal static class PeopleEndpoints
             await s.DeactivateAsync(companyId, employeeId, ct);
             return TypedResults.NoContent();
         });
+        employees.MapGet("/{employeeId:guid}/pay-schedule", async (Guid companyId, Guid employeeId, IEmployeeService s, CancellationToken ct) =>
+        {
+            var schedule = await s.GetCurrentPayScheduleAsync(companyId, employeeId, ct);
+            return schedule is null ? Results.NoContent() : Results.Ok(schedule);
+        });
         employees.MapPut("/{employeeId:guid}/pay-schedule", async (Guid companyId, Guid employeeId, AssignPayScheduleRequest request, IEmployeeService s, CancellationToken ct) =>
             TypedResults.Ok(await s.AssignPayScheduleAsync(companyId, employeeId, request, ct)));
 

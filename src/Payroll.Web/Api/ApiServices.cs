@@ -121,6 +121,7 @@ public interface IPeopleApi
     Task<EmployeeDto> CreateEmployeeAsync(EmployeeRequest request, CancellationToken ct);
     Task<EmployeeDto> UpdateEmployeeAsync(Guid id, EmployeeRequest request, CancellationToken ct);
     Task DeactivateEmployeeAsync(Guid id, CancellationToken ct);
+    Task<EmployeePayScheduleDto?> CurrentPayScheduleAsync(Guid id, CancellationToken ct);
     Task<EmployeePayScheduleDto> AssignPayScheduleAsync(Guid id, AssignPayScheduleRequest request, CancellationToken ct);
 
     Task<PagedResult<TeamDto>> TeamsAsync(int page, int pageSize, CancellationToken ct);
@@ -156,6 +157,8 @@ public sealed class PeopleApi(PayrollApiClient api, IUserContext me) : IPeopleAp
     public Task<EmployeeDto> CreateEmployeeAsync(EmployeeRequest r, CancellationToken ct) => api.PostAsync<EmployeeDto>(PayrollApiClient.Url($"{Base}/employees"), r, ct);
     public Task<EmployeeDto> UpdateEmployeeAsync(Guid id, EmployeeRequest r, CancellationToken ct) => api.PutAsync<EmployeeDto>(PayrollApiClient.Url($"{Base}/employees/{id}"), r, ct);
     public Task DeactivateEmployeeAsync(Guid id, CancellationToken ct) => api.DeleteAsync(PayrollApiClient.Url($"{Base}/employees/{id}"), ct);
+    public Task<EmployeePayScheduleDto?> CurrentPayScheduleAsync(Guid id, CancellationToken ct) =>
+        api.GetOptionalAsync<EmployeePayScheduleDto>(PayrollApiClient.Url($"{Base}/employees/{id}/pay-schedule"), ct);
     public Task<EmployeePayScheduleDto> AssignPayScheduleAsync(Guid id, AssignPayScheduleRequest r, CancellationToken ct) =>
         api.PutAsync<EmployeePayScheduleDto>(PayrollApiClient.Url($"{Base}/employees/{id}/pay-schedule"), r, ct);
 
@@ -239,6 +242,68 @@ public interface IPayrollSetupApi
     Task<VacationEntitlementConfigurationDto> CreateVacationEntitlementConfigurationAsync(CreateVacationEntitlementConfigurationRequest r, CancellationToken ct);
     Task<VacationEntitlementConfigurationDto> UpdateVacationEntitlementConfigurationAsync(Guid id, UpdateVacationEntitlementConfigurationRequest r, CancellationToken ct);
     Task DeleteVacationEntitlementConfigurationAsync(Guid id, CancellationToken ct);
+}
+
+public interface IBenefitsApi
+{
+    Task<PagedResult<BenefitItemDto>> ItemsAsync(int page, int pageSize, CancellationToken ct);
+    Task<BenefitItemDto> CreateItemAsync(BenefitItemRequest request, CancellationToken ct);
+    Task<BenefitItemDto> UpdateItemAsync(Guid id, BenefitItemRequest request, CancellationToken ct);
+    Task DeleteItemAsync(Guid id, CancellationToken ct);
+    Task<BenefitItemDto> SetItemStatusAsync(Guid id, bool isActive, CancellationToken ct);
+    Task<PagedResult<BenefitConfigurationDto>> ConfigurationsAsync(int page, int pageSize, CancellationToken ct);
+    Task<BenefitConfigurationDto> CreateConfigurationAsync(BenefitConfigurationRequest request, CancellationToken ct);
+    Task<BenefitConfigurationDto> UpdateConfigurationAsync(Guid id, BenefitConfigurationRequest request, CancellationToken ct);
+    Task DeleteConfigurationAsync(Guid id, CancellationToken ct);
+    Task<PagedResult<EmployeeBenefitAssociationDto>> EmployeeAssociationsAsync(Guid? employeeId, int page, int pageSize, CancellationToken ct);
+    Task<EmployeeBenefitAssociationDto> CreateEmployeeAssociationAsync(EmployeeBenefitAssociationRequest request, CancellationToken ct);
+    Task<EmployeeBenefitAssociationDto> UpdateEmployeeAssociationAsync(Guid id, EmployeeBenefitAssociationRequest request, CancellationToken ct);
+    Task DeleteEmployeeAssociationAsync(Guid id, CancellationToken ct);
+    Task<PagedResult<ArlRiskClassDto>> RiskClassesAsync(int page, int pageSize, CancellationToken ct);
+    Task<ArlRiskClassDto> CreateRiskClassAsync(ArlRiskClassRequest request, CancellationToken ct);
+    Task<PagedResult<EmployeeArlRiskClassDto>> EmployeeRiskClassesAsync(int page, int pageSize, CancellationToken ct);
+    Task<EmployeeArlRiskClassDto> AssignEmployeeRiskClassAsync(EmployeeArlRiskClassRequest request, CancellationToken ct);
+    Task DeleteEmployeeRiskClassAsync(Guid id, CancellationToken ct);
+    Task<BenefitsInitializationDto> InitializeDefaultsAsync(CancellationToken ct);
+    Task<PagedResult<AllowanceConfigurationDto>> AllowancesAsync(int page, int pageSize, CancellationToken ct);
+    Task<AllowanceConfigurationDto> CreateAllowanceAsync(AllowanceConfigurationRequest request, CancellationToken ct);
+    Task<AllowanceConfigurationDto> UpdateAllowanceAsync(Guid id, AllowanceConfigurationRequest request, CancellationToken ct);
+    Task DeleteAllowanceAsync(Guid id, CancellationToken ct);
+    Task<EmployeeAllowanceEligibilityDto> AllowanceEligibilityAsync(Guid employeeId, DateOnly? onDate, CancellationToken ct);
+}
+
+public sealed class BenefitsApi(PayrollApiClient api, IUserContext me) : IBenefitsApi
+{
+    private string Base => $"companies/{me.RequireCompanyId()}/benefits";
+    public Task<PagedResult<BenefitItemDto>> ItemsAsync(int p, int s, CancellationToken ct) => api.GetAsync<PagedResult<BenefitItemDto>>(PayrollApiClient.Url($"{Base}/items", ("page", p), ("pageSize", s)), ct);
+    public Task<BenefitItemDto> CreateItemAsync(BenefitItemRequest r, CancellationToken ct) => api.PostAsync<BenefitItemDto>(PayrollApiClient.Url($"{Base}/items"), r, ct);
+    public Task<BenefitItemDto> UpdateItemAsync(Guid id, BenefitItemRequest r, CancellationToken ct) => api.PutAsync<BenefitItemDto>(PayrollApiClient.Url($"{Base}/items/{id}"), r, ct);
+    public Task DeleteItemAsync(Guid id, CancellationToken ct) => api.DeleteAsync(PayrollApiClient.Url($"{Base}/items/{id}"), ct);
+    public Task<BenefitItemDto> SetItemStatusAsync(Guid id, bool isActive, CancellationToken ct) => api.PostAsync<BenefitItemDto>(PayrollApiClient.Url($"{Base}/items/{id}/status"), new SetBenefitItemStatusRequest(isActive), ct);
+    public Task<PagedResult<BenefitConfigurationDto>> ConfigurationsAsync(int p, int s, CancellationToken ct) => api.GetAsync<PagedResult<BenefitConfigurationDto>>(PayrollApiClient.Url($"{Base}/configurations", ("page", p), ("pageSize", s)), ct);
+    public Task<BenefitConfigurationDto> CreateConfigurationAsync(BenefitConfigurationRequest r, CancellationToken ct) => api.PostAsync<BenefitConfigurationDto>(PayrollApiClient.Url($"{Base}/configurations"), r, ct);
+    public Task<BenefitConfigurationDto> UpdateConfigurationAsync(Guid id, BenefitConfigurationRequest r, CancellationToken ct) => api.PutAsync<BenefitConfigurationDto>(PayrollApiClient.Url($"{Base}/configurations/{id}"), r, ct);
+    public Task DeleteConfigurationAsync(Guid id, CancellationToken ct) => api.DeleteAsync(PayrollApiClient.Url($"{Base}/configurations/{id}"), ct);
+    public Task<PagedResult<EmployeeBenefitAssociationDto>> EmployeeAssociationsAsync(Guid? employeeId, int p, int s, CancellationToken ct) =>
+        api.GetAsync<PagedResult<EmployeeBenefitAssociationDto>>(PayrollApiClient.Url($"{Base}/employee-associations", ("employeeId", employeeId), ("page", p), ("pageSize", s)), ct);
+    public Task<EmployeeBenefitAssociationDto> CreateEmployeeAssociationAsync(EmployeeBenefitAssociationRequest r, CancellationToken ct) =>
+        api.PostAsync<EmployeeBenefitAssociationDto>(PayrollApiClient.Url($"{Base}/employee-associations"), r, ct);
+    public Task<EmployeeBenefitAssociationDto> UpdateEmployeeAssociationAsync(Guid id, EmployeeBenefitAssociationRequest r, CancellationToken ct) =>
+        api.PutAsync<EmployeeBenefitAssociationDto>(PayrollApiClient.Url($"{Base}/employee-associations/{id}"), r, ct);
+    public Task DeleteEmployeeAssociationAsync(Guid id, CancellationToken ct) =>
+        api.DeleteAsync(PayrollApiClient.Url($"{Base}/employee-associations/{id}"), ct);
+    public Task<PagedResult<ArlRiskClassDto>> RiskClassesAsync(int p, int s, CancellationToken ct) => api.GetAsync<PagedResult<ArlRiskClassDto>>(PayrollApiClient.Url($"{Base}/arl-risk-classes", ("page", p), ("pageSize", s)), ct);
+    public Task<ArlRiskClassDto> CreateRiskClassAsync(ArlRiskClassRequest r, CancellationToken ct) => api.PostAsync<ArlRiskClassDto>(PayrollApiClient.Url($"{Base}/arl-risk-classes"), r, ct);
+    public Task<PagedResult<EmployeeArlRiskClassDto>> EmployeeRiskClassesAsync(int p, int s, CancellationToken ct) => api.GetAsync<PagedResult<EmployeeArlRiskClassDto>>(PayrollApiClient.Url($"{Base}/employee-arl-risk-classes", ("page", p), ("pageSize", s)), ct);
+    public Task<EmployeeArlRiskClassDto> AssignEmployeeRiskClassAsync(EmployeeArlRiskClassRequest r, CancellationToken ct) => api.PostAsync<EmployeeArlRiskClassDto>(PayrollApiClient.Url($"{Base}/employee-arl-risk-classes"), r, ct);
+    public Task DeleteEmployeeRiskClassAsync(Guid id, CancellationToken ct) => api.DeleteAsync(PayrollApiClient.Url($"{Base}/employee-arl-risk-classes/{id}"), ct);
+    public Task<BenefitsInitializationDto> InitializeDefaultsAsync(CancellationToken ct) => api.PostAsync<BenefitsInitializationDto>(PayrollApiClient.Url($"{Base}/initialize-defaults"), null, ct);
+    public Task<PagedResult<AllowanceConfigurationDto>> AllowancesAsync(int p, int s, CancellationToken ct) => api.GetAsync<PagedResult<AllowanceConfigurationDto>>(PayrollApiClient.Url($"{Base}/allowances", ("page", p), ("pageSize", s)), ct);
+    public Task<AllowanceConfigurationDto> CreateAllowanceAsync(AllowanceConfigurationRequest r, CancellationToken ct) => api.PostAsync<AllowanceConfigurationDto>(PayrollApiClient.Url($"{Base}/allowances"), r, ct);
+    public Task<AllowanceConfigurationDto> UpdateAllowanceAsync(Guid id, AllowanceConfigurationRequest r, CancellationToken ct) => api.PutAsync<AllowanceConfigurationDto>(PayrollApiClient.Url($"{Base}/allowances/{id}"), r, ct);
+    public Task DeleteAllowanceAsync(Guid id, CancellationToken ct) => api.DeleteAsync(PayrollApiClient.Url($"{Base}/allowances/{id}"), ct);
+    public Task<EmployeeAllowanceEligibilityDto> AllowanceEligibilityAsync(Guid employeeId, DateOnly? onDate, CancellationToken ct) =>
+        api.GetAsync<EmployeeAllowanceEligibilityDto>(PayrollApiClient.Url($"{Base}/allowances/eligibility/{employeeId}", ("onDate", onDate)), ct);
 }
 
 public sealed class PayrollSetupApi(PayrollApiClient api, IUserContext me) : IPayrollSetupApi

@@ -95,4 +95,5 @@ public sealed record PayrollResult(
 public sealed record StatutoryProfile(
     IReadOnlyCollection<string> RequiredRuleCodes,
     IReadOnlyCollection<string> ContributionBaseCategories,
-    IReadOnlyCollection<string> RequiredDeductionCodes);
+    IReadOnlyCollection<string> RequiredDeductionCodes,
+    IReadOnlyCollection<string> RequiredEmployerContributionCodes);

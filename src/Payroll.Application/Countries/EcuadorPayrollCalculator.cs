@@ -26,7 +26,8 @@ public sealed class EcuadorPayrollCalculator(IOptions<EcuadorPayrollOptions> opt
     public override StatutoryProfile Profile { get; } = new(
         [EcuadorRuleCodes.IessEmployee],
         [EcuadorBaseCategories.Iess],
-        [IessEmployeeCode]);
+        [IessEmployeeCode],
+        []);
 
     protected override EcuadorPayrollInput CreateTypedInput(DateOnly effectiveDate, decimal totalEarnings, IReadOnlyDictionary<string, decimal> contributionBases) =>
         new(effectiveDate, totalEarnings, ContributionBase: 0) { ContributionBases = contributionBases };

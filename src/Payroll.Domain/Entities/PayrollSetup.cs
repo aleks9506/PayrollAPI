@@ -63,6 +63,23 @@ public sealed class PayrollItemDefinition : CompanyEntity
         IsActive && EffectiveFrom <= date && (EffectiveTo is null || EffectiveTo >= date);
 }
 
+public sealed class AllowanceConfiguration : CompanyEntity
+{
+    public AllowanceType Type { get; set; }
+    public decimal MonthlyAmount { get; set; }
+    public decimal MinimumWage { get; set; }
+    public string Currency { get; set; } = "COP";
+    public DateOnly EffectiveFrom { get; set; }
+    public DateOnly? EffectiveTo { get; set; }
+    public string? SourceReference { get; set; }
+    public bool IsActive { get; private set; } = true;
+
+    public bool IsEffectiveOn(DateOnly date) =>
+        IsActive && EffectiveFrom <= date && (EffectiveTo is null || EffectiveTo >= date);
+
+    public void Deactivate() => IsActive = false;
+}
+
 public sealed class PayrollRule : CompanyEntity
 {
     public string CountryCode { get; set; } = "CO";

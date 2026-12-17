@@ -1,0 +1,283 @@
+@page
+@model Payroll.Web.Pages.Benefits.IndexModel
+@{
+    ViewData["Title"] = "Benefits";
+    var activeTab = Model.Tab switch
+    {
+        "configurations" => "configurations",
+        "allowances" => "allowances",
+        "arl" => "arl",
+        _ => "items"
+    };
+}
+<div class="page-heading">
+    <div>
+        <p class="eyebrow">Payroll configuration</p>
+        <h1 class="h2 mb-1">Benefits</h1>
+        <p class="page-subtitle mb-0">Configure employer-funded benefits, effective dates, and ARL assignments.</p>
+    </div>
+</div>
+
+<div class="alert alert-info" role="note">
+    Benefit items, effective-dated configurations, and employee ARL assignments are managed separately.
+    Changes affect payroll calculations only for applicable effective periods.
+</div>
+
+<ul class="nav nav-tabs mb-4" id="benefits-tabs" role="tablist">
+    <li class="nav-item" role="presentation">
+        <a class="nav-link @(activeTab == "items" ? "active" : "")" asp-page="./Index" asp-route-tab="items"
+           role="tab" aria-selected="@(activeTab == "items")">Benefit items</a>
+    </li>
+    @if (Model.CanManage)
+    {
+        <li class="nav-item" role="presentation">
+            <a class="nav-link @(activeTab == "configurations" ? "active" : "")" asp-page="./Index" asp-route-tab="configurations"
+               role="tab" aria-selected="@(activeTab == "configurations")">Effective configurations</a>
+        </li>
+        <li class="nav-item" role="presentation">
+            <a class="nav-link @(activeTab == "allowances" ? "active" : "")" asp-page="./Index" asp-route-tab="allowances"
+               role="tab" aria-selected="@(activeTab == "allowances")">Allowances</a>
+        </li>
+        <li class="nav-item" role="presentation">
+            <a class="nav-link @(activeTab == "arl" ? "active" : "")" asp-page="./Index" asp-route-tab="arl"
+               role="tab" aria-selected="@(activeTab == "arl")">ARL assignments</a>
+        </li>
+    }
+</ul>
+
+@if (activeTab == "items")
+{
+    <section aria-labelledby="benefit-items-heading">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <div>
+                <h2 id="benefit-items-heading" class="h4 mb-1">Benefit items</h2>
+                <p class="text-muted mb-0">Link employer-funded benefits to payroll item definitions.</p>
+            </div>
+            @if (Model.CanManage)
+            {
+                <form method="post" asp-page-handler="InitializeDefaults">
+                    <button class="btn btn-outline-primary" type="submit"
+                            data-confirm="Initialize the documented Colombian defaults for this company?">
+                        Initialize Colombian defaults
+                    </button>
+                </form>
+            }
+        </div>
+
+        <div class="table-responsive app-table-wrap mb-4">
+            <table class="table table-sm align-middle app-table">
+                <thead><tr><th>Code</th><th>Name</th><th>Payroll item</th><th>Status</th><th>Enabled</th></tr></thead>
+                <tbody>
+                @foreach (var item in Model.Items.Items)
+                {
+                    <tr>
+                        <td><code>@item.Code</code></td>
+                        <td>@item.Name</td>
+                        <td>@item.PayrollItemDefinitionId</td>
+                        <td>@(item.IsActive ? "Active" : "Inactive")</td>
+                        <td>
+                            @if (Model.CanManage)
+                            {
+                                <form method="post" asp-page-handler="Toggle" class="d-inline">
+                                    <input type="hidden" name="id" value="@item.Id" />
+                                    <input type="hidden" name="isActive" value="@(item.IsActive ? "false" : "true")" />
+                                    <input type="checkbox" class="form-check-input" checked="@item.IsActive"
+                                           onchange="this.form.submit()" aria-label="Enable @item.Code" />
+                                </form>
+                            }
+                            else
+                            {
+                                <span>@(item.IsActive ? "Yes" : "No")</span>
+                            }
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+        <partial name="_Pager" model="new PagerModel(Model.Items.Page, Model.Items.PageSize, Model.Items.TotalCount)" />
+
+        @if (Model.CanManage)
+        {
+            <div class="card app-panel form-inline-card mt-4">
+                <div class="card-header">New benefit item</div>
+                <div class="card-body">
+                    <form method="post" asp-page-handler="Save" asp-route-tab="items">
+                        <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+                        <div class="row g-3">
+                            <div class="col-md-3">
+                                <label asp-for="Input.Code" class="form-label"></label>
+                                <input asp-for="Input.Code" class="form-control" />
+                                <span asp-validation-for="Input.Code" class="text-danger"></span>
+                            </div>
+                            <div class="col-md-4">
+                                <label asp-for="Input.Name" class="form-label"></label>
+                                <input asp-for="Input.Name" class="form-control" />
+                                <span asp-validation-for="Input.Name" class="text-danger"></span>
+                            </div>
+                            <div class="col-md-5">
+                                <label asp-for="Input.PayrollItemDefinitionId" class="form-label">Payroll item</label>
+                                <select asp-for="Input.PayrollItemDefinitionId" class="form-select">
+                                    <option value="">Select</option>
+                                    @foreach (var p in Model.PayrollItems.Items)
+                                    {
+                                        <option value="@p.Id">@p.Code — @p.Name</option>
+                                    }
+                                </select>
+                                <span asp-validation-for="Input.PayrollItemDefinitionId" class="text-danger"></span>
+                            </div>
+                        </div>
+                        <div class="text-center mt-3">
+                            <button class="btn btn-primary px-4" type="submit">Save benefit item</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        }
+    </section>
+}
+else if (activeTab == "allowances" && Model.CanManage)
+{
+    <section aria-labelledby="allowances-heading">
+        <h2 id="allowances-heading" class="h4">Transportation and connectivity allowances</h2>
+        <p class="text-muted">Values are effective-dated. The minimum wage is stored with each configuration so historical payroll remains reproducible.</p>
+        <div class="table-responsive app-table-wrap mb-4">
+            <table class="table table-sm align-middle app-table">
+                <thead><tr><th>Type</th><th>Monthly amount</th><th>Minimum wage</th><th>Currency</th><th>Effective</th><th>Source</th><th></th></tr></thead>
+                <tbody>
+                @foreach (var a in Model.Allowances.Items)
+                {
+                    <tr><td>@a.Type</td><td>@a.MonthlyAmount.ToString("N2")</td><td>@a.MinimumWage.ToString("N2")</td><td>@a.Currency</td><td>@Fmt.Date(a.EffectiveFrom) → @Fmt.Date(a.EffectiveTo)</td><td>@a.SourceReference</td><td><form method="post" asp-page-handler="DeleteAllowance" class="d-inline"><input type="hidden" name="id" value="@a.Id" /><button class="btn btn-sm btn-outline-danger" data-confirm="Deactivate this allowance configuration?" type="submit">Deactivate</button></form></td></tr>
+                }
+                </tbody>
+            </table>
+        </div>
+        <form method="post" asp-page-handler="SaveAllowance" asp-route-tab="allowances" class="card app-panel card-body">
+            <h3 class="h5">New allowance configuration</h3>
+            <div class="row g-3">
+                <div class="col-md-3"><label asp-for="AllowanceInput.Type" class="form-label"></label><select asp-for="AllowanceInput.Type" asp-items="Html.GetEnumSelectList<AllowanceType>()" class="form-select"></select></div>
+                <div class="col-md-3"><label asp-for="AllowanceInput.MonthlyAmount" class="form-label"></label><input asp-for="AllowanceInput.MonthlyAmount" class="form-control" /></div>
+                <div class="col-md-3"><label asp-for="AllowanceInput.MinimumWage" class="form-label"></label><input asp-for="AllowanceInput.MinimumWage" class="form-control" /></div>
+                <div class="col-md-2"><label asp-for="AllowanceInput.Currency" class="form-label"></label><input asp-for="AllowanceInput.Currency" class="form-control" /></div>
+                <div class="col-md-3"><label asp-for="AllowanceInput.EffectiveFrom" class="form-label"></label><input asp-for="AllowanceInput.EffectiveFrom" type="date" class="form-control" /></div>
+                <div class="col-md-3"><label asp-for="AllowanceInput.EffectiveTo" class="form-label"></label><input asp-for="AllowanceInput.EffectiveTo" type="date" class="form-control" /></div>
+                <div class="col-md-6"><label asp-for="AllowanceInput.SourceReference" class="form-label"></label><input asp-for="AllowanceInput.SourceReference" class="form-control" /></div>
+            </div>
+            <button class="btn btn-primary mt-3" type="submit">Save allowance configuration</button>
+        </form>
+    </section>
+}
+else if (activeTab == "configurations" && Model.CanManage)
+{
+    <section aria-labelledby="benefit-configurations-heading">
+        <h2 id="benefit-configurations-heading" class="h4">Effective-dated configurations</h2>
+        <p class="text-muted">Rates and formulas are selected by the payroll period date.</p>
+        <div class="table-responsive app-table-wrap mb-4">
+            <table class="table table-sm align-middle app-table">
+                <thead><tr><th>Benefit</th><th>Method</th><th>Base</th><th>Rate</th><th>Fixed amount</th><th>Effective</th><th>Source</th><th></th></tr></thead>
+                <tbody>
+                @foreach (var c in Model.Configurations.Items)
+                {
+                    var benefit = Model.AllBenefitItems.FirstOrDefault(i => i.Id == c.BenefitItemId);
+                    <tr>
+                        <td>
+                            @if (benefit is null)
+                            {
+                                <span class="text-muted">Unknown benefit</span>
+                            }
+                            else
+                            {
+                                <span>@benefit.Code — @benefit.Name</span>
+                            }
+                        </td><td>@c.CalculationMethod</td><td>@c.CalculationBase</td>
+                        <td>@c.Rate</td><td>@c.FixedAmount</td>
+                        <td>@Fmt.Date(c.EffectiveFrom) → @Fmt.Date(c.EffectiveTo)</td><td>@c.SourceReference</td>
+                        <td><a class="btn btn-sm btn-outline-primary" asp-page="./Index" asp-route-tab="configurations" asp-route-editConfigurationId="@c.Id">Edit</a></td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+        <form method="post" asp-page-handler="SaveConfiguration" asp-route-tab="configurations" class="card app-panel card-body">
+            <h3 class="h5">@(Model.ConfigurationId is null ? "New configuration" : "Edit configuration")</h3>
+            <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+            <input asp-for="ConfigurationId" type="hidden" />
+            <div class="row g-3">
+                <div class="col-md-3"><label asp-for="ConfigurationInput.BenefitItemId" class="form-label">Benefit item</label><select asp-for="ConfigurationInput.BenefitItemId" class="form-select"><option value="">Select</option>@foreach (var i in Model.AllBenefitItems) { <option value="@i.Id">@i.Code — @i.Name</option> }</select><span asp-validation-for="ConfigurationInput.BenefitItemId" class="text-danger"></span></div>
+                <div class="col-md-2"><label asp-for="ConfigurationInput.CalculationMethod" class="form-label"></label><select asp-for="ConfigurationInput.CalculationMethod" asp-items="Html.GetEnumSelectList<BenefitCalculationMethod>()" class="form-select"></select></div>
+                <div class="col-md-2"><label asp-for="ConfigurationInput.CalculationBase" class="form-label"></label><select asp-for="ConfigurationInput.CalculationBase" asp-items="Html.GetEnumSelectList<BenefitCalculationBase>()" class="form-select"></select></div>
+                <div class="col-md-2"><label asp-for="ConfigurationInput.Rate" class="form-label"></label><input asp-for="ConfigurationInput.Rate" class="form-control" /></div>
+                <div class="col-md-2"><label asp-for="ConfigurationInput.FixedAmount" class="form-label"></label><input asp-for="ConfigurationInput.FixedAmount" class="form-control" /></div>
+                <div class="col-md-2"><label asp-for="ConfigurationInput.EffectiveFrom" class="form-label"></label><input asp-for="ConfigurationInput.EffectiveFrom" type="date" class="form-control" /></div>
+                <div class="col-md-2"><label asp-for="ConfigurationInput.EffectiveTo" class="form-label"></label><input asp-for="ConfigurationInput.EffectiveTo" type="date" class="form-control" /></div>
+                <div class="col-md-6"><label asp-for="ConfigurationInput.SourceReference" class="form-label"></label><input asp-for="ConfigurationInput.SourceReference" class="form-control" /><span asp-validation-for="ConfigurationInput.SourceReference" class="text-danger"></span></div>
+            </div>
+            <div class="text-center mt-3">
+                <button class="btn btn-primary px-4" type="submit">@(Model.ConfigurationId is null ? "Save configuration" : "Update configuration")</button>
+                @if (Model.ConfigurationId is not null)
+                {
+                    <a class="btn btn-outline-secondary px-4" asp-page="./Index" asp-route-tab="configurations">Cancel</a>
+                }
+            </div>
+        </form>
+    </section>
+}
+else if (activeTab == "arl" && Model.CanManage)
+{
+    <section aria-labelledby="arl-heading">
+        <h2 id="arl-heading" class="h4">ARL risk classes and assignments</h2>
+        <p class="text-muted">Assign one effective-dated occupational-risk class to each employee before payroll calculation.</p>
+        <div class="table-responsive app-table-wrap mb-4">
+            <table class="table table-sm align-middle app-table">
+                <thead><tr><th>Code</th><th>Name</th><th>Rate</th><th>Source</th></tr></thead>
+                <tbody>@foreach (var r in Model.RiskClasses.Items) { <tr><td>@r.Code</td><td>@r.Name</td><td>@r.Rate%</td><td><a href="@r.SourceReference" target="_blank" rel="noopener">Reference</a></td></tr> }</tbody>
+            </table>
+        </div>
+        <form method="post" asp-page-handler="AssignRisk" asp-route-tab="arl" class="card app-panel card-body mb-4">
+            <h3 class="h5">Assign employee ARL risk class</h3>
+            <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+            <div class="row g-3">
+                <div class="col-md-4"><label asp-for="ArlAssignmentInput.EmployeeId" class="form-label">Employee</label><select asp-for="ArlAssignmentInput.EmployeeId" class="form-select"><option value="">Select</option>@foreach (var e in Model.Employees) { <option value="@e.Id">@e.EmployeeNumber — @e.FullName</option> }</select><span asp-validation-for="ArlAssignmentInput.EmployeeId" class="text-danger"></span></div>
+                <div class="col-md-3"><label asp-for="ArlAssignmentInput.ArlRiskClassId" class="form-label">Risk class</label><select asp-for="ArlAssignmentInput.ArlRiskClassId" class="form-select"><option value="">Select</option>@foreach (var r in Model.RiskClasses.Items) { <option value="@r.Id">@r.Code — @r.Rate%</option> }</select><span asp-validation-for="ArlAssignmentInput.ArlRiskClassId" class="text-danger"></span></div>
+                <div class="col-md-2"><label asp-for="ArlAssignmentInput.EffectiveFrom" class="form-label">Effective from</label><input asp-for="ArlAssignmentInput.EffectiveFrom" type="date" class="form-control" /></div>
+                <div class="col-md-2"><label asp-for="ArlAssignmentInput.EffectiveTo" class="form-label">Effective to</label><input asp-for="ArlAssignmentInput.EffectiveTo" type="date" class="form-control" /></div>
+            </div>
+            <div class="text-center mt-3">
+                <button class="btn btn-primary px-4" type="submit">Assign risk class</button>
+            </div>
+        </form>
+        <h3 class="h5">Current ARL assignments</h3>
+        <div class="table-responsive app-table-wrap">
+            <table class="table table-sm align-middle app-table"><thead><tr><th>Employee</th><th>Risk class</th><th>Effective</th></tr></thead><tbody>
+            @foreach (var a in Model.RiskAssignments.Items)
+            {
+                var employee = Model.AllEmployees.FirstOrDefault(e => e.Id == a.EmployeeId);
+                var riskClass = Model.RiskClasses.Items.FirstOrDefault(r => r.Id == a.ArlRiskClassId);
+                <tr>
+                    <td>
+                        @if (employee is null)
+                        {
+                            <span class="text-muted">Unknown employee</span>
+                        }
+                        else
+                        {
+                            <span>@employee.EmployeeNumber — @employee.FullName</span>
+                        }
+                    </td>
+                    <td>
+                        @if (riskClass is null)
+                        {
+                            <span class="text-muted">Unknown risk class</span>
+                        }
+                        else
+                        {
+                            <span>@riskClass.Code — @riskClass.Name</span>
+                        }
+                    </td>
+                    <td>@Fmt.Date(a.EffectiveFrom) → @Fmt.Date(a.EffectiveTo)</td>
+                </tr>
+            }
+            </tbody></table>
+        </div>
+    </section>
+}

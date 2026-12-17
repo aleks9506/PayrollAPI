@@ -1,10 +1,13 @@
 using System.Text.Json;
 using Payroll.Application.Abstractions;
+using Payroll.Application.Common;
 using Payroll.Application.Contracts;
 using Payroll.Application.Countries;
 using Payroll.Domain.Common;
 using Payroll.Domain.Entities;
 using Payroll.Domain.Enums;
+using Payroll.Application.Options;
+using Microsoft.Extensions.Options;
 
 namespace Payroll.Application.Services;
 
@@ -18,7 +21,8 @@ public sealed class StatutoryReadinessService(
     IPayrollCalculatorResolver resolver,
     ICountryPayrollRulesProvider countryRules,
     IPayrollItemDefinitionRepository definitions,
-    IStatutoryConfigurationRepository statutory) : IStatutoryReadinessService
+    IStatutoryConfigurationRepository statutory,
+    IOptions<StatutoryPayrollOptions> options) : IStatutoryReadinessService
 {
     public async Task<StatutoryReadinessDto> EvaluateAsync(Company company, DateOnly date, CancellationToken ct)
     {
@@ -43,13 +47,23 @@ public sealed class StatutoryReadinessService(
         var profile = calculator.Profile;
         foreach (var ruleCode in profile.RequiredRuleCodes)
         {
-            if (await countryRules.FindRuleAsync(country, ruleCode, date, CountryPayrollRule.NationalJurisdiction, ct) is null)
+            var rule = await countryRules.FindRuleAsync(country, ruleCode, date, CountryPayrollRule.NationalJurisdiction, ct);
+            if (rule is null && options.Value.AllowDevelopmentFallbacks)
+            {
+                rule = await countryRules.FindLatestRuleAsync(country, ruleCode, CountryPayrollRule.NationalJurisdiction, ct);
+            }
+
+            if (rule is null)
             {
                 issues.Add($"No active country rule '{ruleCode}' is effective on {date:yyyy-MM-dd}.");
             }
         }
 
         var items = await definitions.ListEffectiveAsync(company.Id, date, ct);
+        if (options.Value.AllowDevelopmentFallbacks)
+        {
+            items = MergeItems(items, (await definitions.ListAsync(company.Id, new PageRequest(1, PageRequest.MaxPageSize), ct)).Items, date);
+        }
         foreach (var code in profile.RequiredDeductionCodes)
         {
             var hasItem = items.Any(i => i.CalculationMethod == CalculationMethod.CountryStatutory
@@ -61,7 +75,26 @@ public sealed class StatutoryReadinessService(
             }
         }
 
+        foreach (var code in profile.RequiredEmployerContributionCodes)
+        {
+            var hasItem = items.Any(i => i.CalculationMethod == CalculationMethod.CountryStatutory
+                && i.Category == PayrollItemCategory.EmployerContribution
+                && i.Payer is PayerType.Employer or PayerType.Both
+                && string.Equals(i.Code, code, StringComparison.OrdinalIgnoreCase));
+            if (!hasItem)
+            {
+                issues.Add($"No effective CountryStatutory employer-contribution pay item with code '{code}' exists on {date:yyyy-MM-dd}.");
+            }
+        }
+
         var classifications = await statutory.ListEffectiveClassificationsAsync(company.Id, country, date, ct);
+        if (options.Value.AllowDevelopmentFallbacks)
+        {
+            classifications = MergeClassifications(
+                classifications,
+                (await statutory.ListClassificationsAsync(company.Id, country, null, new PageRequest(1, PageRequest.MaxPageSize), ct)).Items,
+                date);
+        }
         foreach (var item in items.Where(i => i.Category == PayrollItemCategory.Earning).OrderBy(i => i.Code))
         {
             foreach (var category in profile.ContributionBaseCategories)
@@ -74,6 +107,28 @@ public sealed class StatutoryReadinessService(
         }
 
         return new StatutoryReadinessDto(country, date, issues.Count == 0, issues);
+    }
+
+    private static IReadOnlyList<PayrollItemDefinition> MergeItems(
+        IReadOnlyList<PayrollItemDefinition> effective,
+        IReadOnlyList<PayrollItemDefinition> all,
+        DateOnly date)
+    {
+        return [.. effective.Concat(all)
+            .GroupBy(x => x.Code, StringComparer.OrdinalIgnoreCase)
+            .Select(x => x.Where(i => i.EffectiveFrom <= date).OrderByDescending(i => i.EffectiveFrom).FirstOrDefault()
+                ?? x.OrderBy(i => i.EffectiveFrom).First())];
+    }
+
+    private static IReadOnlyList<PayItemContributionBaseClassification> MergeClassifications(
+        IReadOnlyList<PayItemContributionBaseClassification> effective,
+        IReadOnlyList<PayItemContributionBaseClassification> all,
+        DateOnly date)
+    {
+        return [.. effective.Concat(all)
+            .GroupBy(x => (x.ItemDefinitionId, x.BaseCategory))
+            .Select(x => x.Where(c => c.EffectiveFrom <= date).OrderByDescending(c => c.EffectiveFrom).FirstOrDefault()
+                ?? x.OrderBy(c => c.EffectiveFrom).First())];
     }
 }
 
@@ -105,7 +160,9 @@ public sealed class StatutoryPayrollEngine(
     IStatutoryConfigurationRepository statutory,
     IStatutoryReadinessService readiness,
     ICountryPayrollRulesProvider countryRules,
-    IPayrollCalculatorResolver resolver) : IStatutoryPayrollEngine
+    IPayrollCalculatorResolver resolver,
+    IPayrollItemDefinitionRepository allDefinitions,
+    IOptions<StatutoryPayrollOptions> options) : IStatutoryPayrollEngine
 {
     public async Task<StatutoryCalculation?> CalculateAsync(
         Company company,
@@ -117,9 +174,12 @@ public sealed class StatutoryPayrollEngine(
         CancellationToken ct)
     {
         var configuration = await statutory.GetAsync(company.Id, company.CountryCode, ct);
+        var useFallbacks = options.Value.AllowDevelopmentFallbacks;
+        var warnings = new List<string>();
         if (configuration is null || !configuration.AppliesOn(period.EndDate))
         {
-            return null;
+            if (!useFallbacks) return null;
+            warnings.Add($"Development fallback: statutory enablement was not effective for {period.EndDate:yyyy-MM-dd}.");
         }
 
         var date = period.EndDate;
@@ -134,19 +194,57 @@ public sealed class StatutoryPayrollEngine(
         var rulesUsed = new List<CountryRule>();
         foreach (var ruleCode in calculator.Profile.RequiredRuleCodes)
         {
-            rulesUsed.Add(await countryRules.RequireRuleAsync(
-                company.CountryCode,
-                ruleCode,
-                date,
-                ct));
+            var rule = await countryRules.FindRuleAsync(company.CountryCode, ruleCode, date, CountryPayrollRule.NationalJurisdiction, ct);
+            if (rule is null && useFallbacks)
+            {
+                rule = await countryRules.FindLatestRuleAsync(company.CountryCode, ruleCode, CountryPayrollRule.NationalJurisdiction, ct);
+                if (rule is not null)
+                {
+                    warnings.Add($"Development fallback: rule '{ruleCode}' from {rule.EffectiveFrom:yyyy-MM-dd} was used for {date:yyyy-MM-dd}.");
+                }
+            }
+            rulesUsed.Add(rule ?? throw new MissingConfigurationException(
+                $"No active payroll rule '{ruleCode}' ({company.CountryCode}) is effective on {date:yyyy-MM-dd}."));
         }
         var classifications = await statutory.ListEffectiveClassificationsAsync(company.Id, company.CountryCode, date, ct);
+        if (useFallbacks)
+        {
+            var allClassifications = (await statutory.ListClassificationsAsync(
+                company.Id, company.CountryCode, null, new PageRequest(1, PageRequest.MaxPageSize), ct)).Items;
+            var mergedClassifications = MergeClassifications(classifications, allClassifications, date);
+            if (mergedClassifications.Count > classifications.Count
+                || mergedClassifications.Any(c => c.EffectiveFrom > date))
+            {
+                warnings.Add($"Development fallback: historical contribution-base classifications were used for {date:yyyy-MM-dd}.");
+            }
+            classifications = mergedClassifications;
+        }
         var statutoryItems = definitions
             .Where(d => d.CalculationMethod == CalculationMethod.CountryStatutory)
             .ToDictionary(d => d.Code, StringComparer.OrdinalIgnoreCase);
+        if (useFallbacks)
+        {
+            var allItems = (await allDefinitions.ListAsync(company.Id, new PageRequest(1, PageRequest.MaxPageSize), ct)).Items;
+            var fallbackItemUsed = false;
+            foreach (var item in allItems
+                .Where(d => d.CalculationMethod == CalculationMethod.CountryStatutory)
+                .GroupBy(d => d.Code, StringComparer.OrdinalIgnoreCase)
+                .Select(g => g.Where(d => d.EffectiveFrom <= date).OrderByDescending(d => d.EffectiveFrom).FirstOrDefault()
+                    ?? g.OrderBy(d => d.EffectiveFrom).First()))
+            {
+                if (!statutoryItems.ContainsKey(item.Code))
+                {
+                    statutoryItems[item.Code] = item;
+                    fallbackItemUsed = true;
+                }
+            }
+            if (fallbackItemUsed)
+            {
+                warnings.Add("Development fallback: historical company statutory pay items were used regardless of effective date.");
+            }
+        }
 
         var statutoryLines = new List<PayrollLine>();
-        var warnings = new List<string>();
 
         foreach (var employee in employees)
         {
@@ -177,8 +275,8 @@ public sealed class StatutoryPayrollEngine(
         var snapshot = new
         {
             countryCode = company.CountryCode,
-            configurationId = configuration.Id,
-            effectiveFrom = configuration.EffectiveFrom,
+            configurationId = configuration?.Id,
+            effectiveFrom = configuration?.EffectiveFrom,
             rules = rulesUsed.Select(r => new
             {
                 r.Id,
@@ -196,6 +294,15 @@ public sealed class StatutoryPayrollEngine(
 
         return new StatutoryCalculation(statutoryLines, [.. warnings.Distinct()], rulesUsed, snapshot);
     }
+
+    private static IReadOnlyList<PayItemContributionBaseClassification> MergeClassifications(
+        IReadOnlyList<PayItemContributionBaseClassification> effective,
+        IReadOnlyList<PayItemContributionBaseClassification> all,
+        DateOnly date) =>
+        [.. effective.Concat(all)
+            .GroupBy(x => (x.ItemDefinitionId, x.BaseCategory))
+            .Select(x => x.Where(c => c.EffectiveFrom <= date).OrderByDescending(c => c.EffectiveFrom).FirstOrDefault()
+                ?? x.OrderBy(c => c.EffectiveFrom).First())];
 
     private static PayrollItemDefinition Require(Dictionary<string, PayrollItemDefinition> items, string code, PayrollItemCategory category) =>
         items.TryGetValue(code, out var item) && item.Category == category

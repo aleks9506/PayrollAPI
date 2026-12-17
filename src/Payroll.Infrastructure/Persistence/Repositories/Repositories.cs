@@ -236,6 +236,30 @@ internal sealed class PayrollItemDefinitionRepository(PayrollDbContext db) : IPa
         await db.PayrollItemDefinitions.AsNoTracking().Where(d => d.CompanyId == companyId && ids.Contains(d.Id)).ToListAsync(ct);
 }
 
+internal sealed class AllowanceConfigurationRepository(PayrollDbContext db) : IAllowanceConfigurationRepository
+{
+    public Task<PagedResult<AllowanceConfiguration>> ListAsync(Guid companyId, PageRequest page, CancellationToken ct) =>
+        db.AllowanceConfigurations.AsNoTracking().Where(x => x.CompanyId == companyId)
+            .OrderBy(x => x.Type).ThenByDescending(x => x.EffectiveFrom).ToPagedAsync(page, ct);
+
+    public Task<AllowanceConfiguration?> GetByIdAsync(Guid companyId, Guid id, CancellationToken ct) =>
+        db.AllowanceConfigurations.FirstOrDefaultAsync(x => x.CompanyId == companyId && x.Id == id, ct);
+
+    public async Task<IReadOnlyList<AllowanceConfiguration>> ListEffectiveAsync(Guid companyId, DateOnly date, CancellationToken ct) =>
+        await db.AllowanceConfigurations.AsNoTracking()
+            .Where(x => x.CompanyId == companyId && x.IsActive && x.EffectiveFrom <= date
+                && (x.EffectiveTo == null || x.EffectiveTo >= date))
+            .ToListAsync(ct);
+
+    public Task<bool> OverlapsAsync(Guid companyId, AllowanceType type, DateOnly from, DateOnly? to, Guid? excludeId, CancellationToken ct) =>
+        db.AllowanceConfigurations.AnyAsync(x => x.CompanyId == companyId && x.Type == type && x.Id != excludeId
+            && x.IsActive && x.EffectiveFrom <= (to ?? DateOnly.MaxValue)
+            && (x.EffectiveTo == null || x.EffectiveTo >= from), ct);
+
+    public async Task AddAsync(AllowanceConfiguration configuration, CancellationToken ct) =>
+        await db.AllowanceConfigurations.AddAsync(configuration, ct);
+}
+
 internal sealed class PayrollRuleRepository(PayrollDbContext db) : IPayrollRuleRepository
 {
     public Task<PayrollRule?> GetByIdAsync(Guid companyId, Guid id, CancellationToken ct) =>
@@ -354,6 +378,19 @@ internal sealed class PayrollRunRepository(PayrollDbContext db) : IPayrollRunRep
     public async Task<IReadOnlyList<Approval>> ListApprovalsAsync(Guid companyId, Guid runId, CancellationToken ct) =>
         await db.Approvals.AsNoTracking().Where(a => a.CompanyId == companyId && a.PayrollRunId == runId)
             .OrderBy(a => a.DecidedAtUtc).ToListAsync(ct);
+
+    public async Task<decimal> SumAllowanceForMonthAsync(Guid companyId, Guid employeeId, IReadOnlyCollection<string> itemCodes, int year, int month, Guid excludeRunId, CancellationToken ct) =>
+        await (from line in db.PayrollLines
+         join run in db.PayrollRuns on line.PayrollRunId equals run.Id
+         join period in db.PayrollPeriods on run.PayrollPeriodId equals period.Id
+         join definition in db.PayrollItemDefinitions on line.ItemDefinitionId equals definition.Id
+         where line.CompanyId == companyId && line.EmployeeId == employeeId && run.Id != excludeRunId
+             && itemCodes.Contains(definition.Code)
+             && period.StartDate <= new DateOnly(year, month, 1).AddMonths(1).AddDays(-1)
+             && period.EndDate >= new DateOnly(year, month, 1)
+             && run.Status != PayrollRunStatus.Cancelled
+         select line.Amount)
+                .SumAsync(ct);
 }
 
 internal sealed class VacationRepository(PayrollDbContext db) : IVacationRepository
@@ -475,11 +512,13 @@ internal sealed class PayStubRepository(PayrollDbContext db) : IPayStubRepositor
 internal sealed class PayrollReportRepository(PayrollDbContext db) : IPayrollReportRepository
 {
     public async Task<IReadOnlyList<ReportLineDetail>> GetLineDetailsAsync(
-        Guid companyId, Guid periodId, Guid? employeeId, Guid? teamId, CancellationToken ct)
+        Guid companyId, Guid periodId, Guid? employeeId, Guid? teamId, bool includeUnfinalized, CancellationToken ct)
     {
         var runId = await db.PayrollRuns.AsNoTracking()
             .Where(r => r.CompanyId == companyId && r.PayrollPeriodId == periodId
-                && (r.Status == PayrollRunStatus.Approved || r.Status == PayrollRunStatus.Closed))
+                && (includeUnfinalized
+                    || r.Status == PayrollRunStatus.Approved
+                    || r.Status == PayrollRunStatus.Closed))
             .OrderByDescending(r => r.CreatedAtUtc)
             .ThenByDescending(r => r.Id)
             .Select(r => (Guid?)r.Id)
@@ -512,13 +551,16 @@ internal sealed class PayrollReportRepository(PayrollDbContext db) : IPayrollRep
         return await query.ToListAsync(ct);
     }
 
-    public async Task<IReadOnlyList<ReportLineTotal>> GetLineTotalsAsync(Guid companyId, Guid periodId, CancellationToken ct)
+    public async Task<IReadOnlyList<ReportLineTotal>> GetLineTotalsAsync(
+        Guid companyId, Guid periodId, bool includeUnfinalized, CancellationToken ct)
     {
         var rows = await (from l in db.PayrollLines.AsNoTracking()
                           join r in db.PayrollRuns on l.PayrollRunId equals r.Id
                           join e in db.Employees on l.EmployeeId equals e.Id
                           where l.CompanyId == companyId && r.PayrollPeriodId == periodId
-                              && (r.Status == PayrollRunStatus.Approved || r.Status == PayrollRunStatus.Closed)
+                              && (includeUnfinalized
+                                  || r.Status == PayrollRunStatus.Approved
+                                  || r.Status == PayrollRunStatus.Closed)
                           group l by new { l.PayrollRunId, e.RepresentativeId, l.Category, r.UsdExchangeRate, r.UsdExchangeRateDate } into g
                           select new
                           {

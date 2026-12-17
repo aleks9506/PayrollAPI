@@ -5,12 +5,14 @@ using Payroll.Web.Security;
 
 namespace Payroll.Web.Pages.Employees;
 
-public sealed class DetailsModel(IPeopleApi people, IPayrollSetupApi setup) : PayrollPageModel
+public sealed class DetailsModel(IPeopleApi people, IPayrollSetupApi setup, IBenefitsApi benefits) : PayrollPageModel
 {
     public EmployeeDto Employee { get; private set; } = null!;
     public bool CanManage => Me.IsInRole(RoleSets.PeopleManagement);
     public bool IsStaff => Me.IsInRole(RoleSets.Staff);
     public IReadOnlyList<SelectListItem> Schedules { get; private set; } = [];
+    public EmployeePayScheduleDto? CurrentPaySchedule { get; private set; }
+    public EmployeeAllowanceEligibilityDto? AllowanceEligibility { get; private set; }
 
     [BindProperty] public DateOnly EffectiveFrom { get; set; } = DateOnly.FromDateTime(DateTime.UtcNow);
     [BindProperty] public Guid PayScheduleId { get; set; }
@@ -34,10 +36,17 @@ public sealed class DetailsModel(IPeopleApi people, IPayrollSetupApi setup) : Pa
     private async Task LoadAsync(Guid id)
     {
         Employee = await people.EmployeeAsync(id, Ct);
+        AllowanceEligibility = await benefits.AllowanceEligibilityAsync(id, DateOnly.FromDateTime(DateTime.UtcNow), Ct);
         if (CanManage)
         {
+            CurrentPaySchedule = await people.CurrentPayScheduleAsync(id, Ct);
             var schedules = await PagedLookup.AllAsync((p, s) => setup.SchedulesAsync(p, s, Ct));
             Schedules = schedules.Select(s => new SelectListItem($"{s.Name} ({s.Frequency})", s.Id.ToString())).ToList();
+            if (CurrentPaySchedule is not null)
+            {
+                PayScheduleId = CurrentPaySchedule.PayScheduleId;
+                EffectiveFrom = CurrentPaySchedule.EffectiveFrom;
+            }
         }
     }
 }

@@ -97,6 +97,15 @@ public interface IPayrollItemDefinitionRepository
     Task<IReadOnlyList<PayrollItemDefinition>> ListByIdsAsync(Guid companyId, IReadOnlyCollection<Guid> ids, CancellationToken ct);
 }
 
+public interface IAllowanceConfigurationRepository
+{
+    Task<PagedResult<AllowanceConfiguration>> ListAsync(Guid companyId, PageRequest page, CancellationToken ct);
+    Task<AllowanceConfiguration?> GetByIdAsync(Guid companyId, Guid id, CancellationToken ct);
+    Task<IReadOnlyList<AllowanceConfiguration>> ListEffectiveAsync(Guid companyId, DateOnly date, CancellationToken ct);
+    Task<bool> OverlapsAsync(Guid companyId, AllowanceType type, DateOnly from, DateOnly? to, Guid? excludeId, CancellationToken ct);
+    Task AddAsync(AllowanceConfiguration configuration, CancellationToken ct);
+}
+
 public interface IPayrollRuleRepository
 {
     Task<PayrollRule?> GetByIdAsync(Guid companyId, Guid id, CancellationToken ct);
@@ -143,6 +152,7 @@ public interface IPayrollRunRepository
     Task<bool> IsExchangeRateUsedAsync(Guid companyId, Guid exchangeRateId, CancellationToken ct);
     Task<PagedResult<PayrollLine>> ListLinesAsync(Guid companyId, Guid runId, PageRequest page, CancellationToken ct);
     Task<IReadOnlyList<Approval>> ListApprovalsAsync(Guid companyId, Guid runId, CancellationToken ct);
+    Task<decimal> SumAllowanceForMonthAsync(Guid companyId, Guid employeeId, IReadOnlyCollection<string> itemCodes, int year, int month, Guid excludeRunId, CancellationToken ct);
 }
 
 public interface IVacationRepository
@@ -223,10 +233,10 @@ public sealed record ReportLineDetail(
 
 public interface IPayrollReportRepository
 {
-    /// <summary>Totals per run, representative and category for approved or closed runs of the period.</summary>
-    Task<IReadOnlyList<ReportLineTotal>> GetLineTotalsAsync(Guid companyId, Guid periodId, CancellationToken ct);
+    /// <summary>Totals per run, representative and category for reportable runs of the period.</summary>
+    Task<IReadOnlyList<ReportLineTotal>> GetLineTotalsAsync(Guid companyId, Guid periodId, bool includeUnfinalized, CancellationToken ct);
     Task<IReadOnlyList<ReportLineDetail>> GetLineDetailsAsync(
-        Guid companyId, Guid periodId, Guid? employeeId, Guid? teamId, CancellationToken ct);
+        Guid companyId, Guid periodId, Guid? employeeId, Guid? teamId, bool includeUnfinalized, CancellationToken ct);
 
     Task<IReadOnlyDictionary<Guid, string>> GetRepresentativeNamesAsync(Guid companyId, CancellationToken ct);
 }

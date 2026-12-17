@@ -114,6 +114,42 @@ internal static class PayrollSetupEndpoints
             return TypedResults.Ok(synced);
         });
     }
+
+}
+
+internal static class BenefitsEndpoints
+    {
+        public static void MapBenefitsEndpoints(this RouteGroupBuilder api)
+        {
+            var b = api.MapGroup("/companies/{companyId:guid}/benefits").WithTags("Benefits");
+            b.MapGet("/items", async (Guid companyId, [AsParameters] PageRequest p, IBenefitsService s, CancellationToken ct) => TypedResults.Ok(await s.ListItemsAsync(companyId, p, ct)));
+            b.MapPost("/items", async (Guid companyId, BenefitItemRequest r, IBenefitsService s, CancellationToken ct) => TypedResults.Ok(await s.CreateItemAsync(companyId, r, ct)));
+            b.MapPut("/items/{id:guid}", async (Guid companyId, Guid id, BenefitItemRequest r, IBenefitsService s, CancellationToken ct) => TypedResults.Ok(await s.UpdateItemAsync(companyId, id, r, ct)));
+            b.MapDelete("/items/{id:guid}", async (Guid companyId, Guid id, IBenefitsService s, CancellationToken ct) => { await s.DeactivateItemAsync(companyId, id, ct); return TypedResults.NoContent(); });
+            b.MapPost("/items/{id:guid}/status", async (Guid companyId, Guid id, SetBenefitItemStatusRequest r, IBenefitsService s, CancellationToken ct) => TypedResults.Ok(await s.SetItemStatusAsync(companyId, id, r.IsActive, ct)));
+            b.MapGet("/configurations", async (Guid companyId, [AsParameters] PageRequest p, IBenefitsService s, CancellationToken ct) => TypedResults.Ok(await s.ListConfigurationsAsync(companyId, p, ct)));
+            b.MapPost("/configurations", async (Guid companyId, BenefitConfigurationRequest r, IBenefitsService s, CancellationToken ct) => TypedResults.Ok(await s.CreateConfigurationAsync(companyId, r, ct)));
+            b.MapPut("/configurations/{id:guid}", async (Guid companyId, Guid id, BenefitConfigurationRequest r, IBenefitsService s, CancellationToken ct) => TypedResults.Ok(await s.UpdateConfigurationAsync(companyId, id, r, ct)));
+            b.MapDelete("/configurations/{id:guid}", async (Guid companyId, Guid id, IBenefitsService s, CancellationToken ct) => { await s.DeactivateConfigurationAsync(companyId, id, ct); return TypedResults.NoContent(); });
+            b.MapGet("/employee-associations", async (Guid companyId, Guid? employeeId, [AsParameters] PageRequest p, IBenefitsService s, CancellationToken ct) => TypedResults.Ok(await s.ListAssociationsAsync(companyId, employeeId, p, ct)));
+            b.MapPost("/employee-associations", async (Guid companyId, EmployeeBenefitAssociationRequest r, IBenefitsService s, CancellationToken ct) => TypedResults.Ok(await s.CreateAssociationAsync(companyId, r, ct)));
+            b.MapPut("/employee-associations/{id:guid}", async (Guid companyId, Guid id, EmployeeBenefitAssociationRequest r, IBenefitsService s, CancellationToken ct) => TypedResults.Ok(await s.UpdateAssociationAsync(companyId, id, r, ct)));
+            b.MapDelete("/employee-associations/{id:guid}", async (Guid companyId, Guid id, IBenefitsService s, CancellationToken ct) => { await s.DeactivateAssociationAsync(companyId, id, ct); return TypedResults.NoContent(); });
+            b.MapGet("/arl-risk-classes", async (Guid companyId, [AsParameters] PageRequest p, IBenefitsService s, CancellationToken ct) => TypedResults.Ok(await s.ListRiskClassesAsync(companyId, p, ct)));
+            b.MapPost("/arl-risk-classes", async (Guid companyId, ArlRiskClassRequest r, IBenefitsService s, CancellationToken ct) => TypedResults.Ok(await s.CreateRiskClassAsync(companyId, r, ct)));
+            b.MapDelete("/arl-risk-classes/{id:guid}", async (Guid companyId, Guid id, IBenefitsService s, CancellationToken ct) => { await s.DeactivateRiskClassAsync(companyId, id, ct); return TypedResults.NoContent(); });
+            b.MapPost("/employee-arl-risk-classes", async (Guid companyId, EmployeeArlRiskClassRequest r, IBenefitsService s, CancellationToken ct) => TypedResults.Ok(await s.CreateEmployeeRiskClassAsync(companyId, r, ct)));
+            b.MapGet("/employee-arl-risk-classes", async (Guid companyId, [AsParameters] PageRequest p, IBenefitsService s, CancellationToken ct) => TypedResults.Ok(await s.ListEmployeeRiskClassesAsync(companyId, p, ct)));
+            b.MapDelete("/employee-arl-risk-classes/{id:guid}", async (Guid companyId, Guid id, IBenefitsService s, CancellationToken ct) => { await s.DeactivateEmployeeRiskClassAsync(companyId, id, ct); return TypedResults.NoContent(); });
+            b.MapPost("/initialize-defaults", async (Guid companyId, IBenefitsService s, CancellationToken ct) => TypedResults.Ok(await s.InitializeDefaultsAsync(companyId, ct)));
+            b.MapGet("/allowances", async (Guid companyId, [AsParameters] PageRequest p, IAllowanceService s, CancellationToken ct) => TypedResults.Ok(await s.ListConfigurationsAsync(companyId, p, ct)));
+            b.MapPost("/allowances", async (Guid companyId, AllowanceConfigurationRequest r, IAllowanceService s, CancellationToken ct) => TypedResults.Ok(await s.CreateConfigurationAsync(companyId, r, ct)));
+            b.MapPut("/allowances/{id:guid}", async (Guid companyId, Guid id, AllowanceConfigurationRequest r, IAllowanceService s, CancellationToken ct) => TypedResults.Ok(await s.UpdateConfigurationAsync(companyId, id, r, ct)));
+            b.MapDelete("/allowances/{id:guid}", async (Guid companyId, Guid id, IAllowanceService s, CancellationToken ct) => { await s.DeactivateConfigurationAsync(companyId, id, ct); return TypedResults.NoContent(); });
+            b.MapPost("/allowances/initialize-defaults", async (Guid companyId, IAllowanceService s, CancellationToken ct) => TypedResults.Ok(await s.InitializeDefaultsAsync(companyId, ct)));
+            b.MapGet("/allowances/eligibility/{employeeId:guid}", async (Guid companyId, Guid employeeId, DateOnly? onDate, IAllowanceService s, CancellationToken ct) =>
+                TypedResults.Ok(await s.GetEligibilityAsync(companyId, employeeId, onDate ?? DateOnly.FromDateTime(DateTime.UtcNow), ct)));
+    }
 }
 
 internal static class PayrollRunEndpoints

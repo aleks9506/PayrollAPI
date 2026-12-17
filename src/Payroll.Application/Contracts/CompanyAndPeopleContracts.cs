@@ -75,7 +75,9 @@ public sealed record EmployeeRequest(
     PayType PayType,
     [Range(0, 1e15)] decimal BaseSalary,
     [Required, StringLength(3, MinimumLength = 3)] string Currency,
-    [StringLength(200)] string? PaymentDetailsReference);
+    [StringLength(200)] string? PaymentDetailsReference,
+    WorkModality WorkModality = WorkModality.OnSite,
+    bool EmployerProvidesTransport = false);
 
 /// <summary>General employee view; payment details are intentionally excluded.</summary>
 public sealed record EmployeeDto(
@@ -94,7 +96,9 @@ public sealed record EmployeeDto(
     EmploymentStatus EmploymentStatus,
     PayType PayType,
     decimal BaseSalary,
-    string Currency);
+    string Currency,
+    WorkModality WorkModality,
+    bool EmployerProvidesTransport);
 
 public sealed record AssignPayScheduleRequest(Guid PayScheduleId, DateOnly EffectiveFrom);
 

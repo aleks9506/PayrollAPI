@@ -128,6 +128,19 @@ public abstract class CountryPayrollCalculator<TInput> : IPayrollCalculator
         return new PayrollDeduction(code, description, basis, rate, basis * rate, rule.Version, rule.SourceReference);
     }
 
+    protected async Task<EmployerContribution> RateContributionAsync(
+        string code, string description, string ruleCode, decimal basis, DateOnly effectiveDate, CancellationToken ct)
+    {
+        var rule = await Rules.RequireRuleAsync(CountryCode, ruleCode, effectiveDate, ct);
+        var rate = rule.GetRequired(CountryRule.RateParameter);
+        if (rate is < 0 or > 1)
+        {
+            throw new MissingConfigurationException($"Country rule '{rule.RuleCode}' has a rate outside 0-1; rates are fractions (0.04 = 4%).");
+        }
+
+        return new EmployerContribution(code, description, basis, rate, basis * rate, rule.Version, rule.SourceReference);
+    }
+
     private static void ValidateCommon(PayrollInput input)
     {
         if (input.EffectiveDate == default)

@@ -5,6 +5,7 @@ using Payroll.Application.Calculation;
 using Payroll.Application.Common;
 using Payroll.Application.Contracts;
 using Payroll.Application.Mapping;
+using Payroll.Domain.Common;
 using Payroll.Domain.Entities;
 using Payroll.Domain.Enums;
 
@@ -34,6 +35,9 @@ public sealed class PayrollRunService(
     IPayrollRuleRepository rules,
     IPayrollAdjustmentRepository adjustments,
     IExchangeRateRepository exchangeRates,
+    IBenefitsRepository benefits,
+    IAllowanceService allowances,
+    IBenefitAccrualCalculator benefitCalculator,
     IPayrollCalculator calculator,
     IStatutoryPayrollEngine statutory,
     IAuditService audit,
@@ -111,11 +115,13 @@ public sealed class PayrollRunService(
 
         var generic = calculator.Calculate(input);
 
+        var benefitLines = await CalculateBenefitLinesAsync(companyId, period.EndDate, payable, generic.Lines, effectiveItems, run, company.BaseCurrency, ct);
+        var allowanceLines = await allowances.CalculateLinesAsync(companyId, run, period, payable, effectiveItems, company.BaseCurrency, ct);
+
         // Null unless an authorized user enabled statutory payroll for this company and country; it throws when configuration is incomplete.
         var statutoryResult = await statutory.CalculateAsync(company, run, period, payable, effectiveItems, generic.Lines, ct);
-        var result = statutoryResult is null
-            ? generic
-            : new PayrollCalculationResult([.. generic.Lines, .. statutoryResult.Lines], generic.RulesUsed);
+        var result = new PayrollCalculationResult(
+            [.. generic.Lines, .. allowanceLines, .. benefitLines, .. statutoryResult?.Lines ?? []], generic.RulesUsed);
 
         var rate = await exchangeRates.FindLatestAsync(companyId, company.BaseCurrency, ReportingCurrency, period.PayDate, ct);
         var now = clock.GetUtcNow().UtcDateTime;
@@ -145,6 +151,70 @@ public sealed class PayrollRunService(
         logger.LogInformation("Payroll run {RunId} calculated with {LineCount} lines", run.Id, result.Lines.Count);
         return run.ToDto();
     }
+
+    private async Task<IReadOnlyList<PayrollLine>> CalculateBenefitLinesAsync(
+        Guid companyId, DateOnly date, IReadOnlyList<Employee> employees, IReadOnlyList<PayrollLine> earnings,
+        IReadOnlyList<PayrollItemDefinition> effectiveItems,
+        PayrollRun run, string currency, CancellationToken ct)
+    {
+        var configurations = await benefits.ListEffectiveConfigurationsAsync(companyId, date, ct);
+        var associations = await benefits.ListEffectiveAssociationsAsync(companyId, date, ct);
+        var lines = new List<PayrollLine>();
+        foreach (var employee in employees)
+        {
+            var employeeEarnings = earnings.Where(x => x.EmployeeId == employee.Id && x.Category == PayrollItemCategory.Earning).ToList();
+            foreach (var configuration in configurations.Where(x => associations.Any(a => a.EmployeeId == employee.Id && a.BenefitItemId == x.BenefitItemId)))
+            {
+                var item = await benefits.GetItemAsync(companyId, configuration.BenefitItemId, ct)
+                    ?? throw new MissingConfigurationException($"Benefit item {configuration.BenefitItemId} is missing.");
+                if (!item.IsActive) continue;
+                var definition = await definitions.GetByIdAsync(companyId, item.PayrollItemDefinitionId, ct)
+                    ?? throw new MissingConfigurationException($"Payroll item for benefit '{item.Code}' is missing.");
+                var basisEarnings = item.Code is "CCF" or "ARL"
+                    ? employeeEarnings.Where(x => !IsAllowance(x, effectiveItems)).ToList()
+                    : employeeEarnings;
+                var amount = benefitCalculator.Calculate(new(
+                    employee.Id, employee.BaseSalary, basisEarnings.Sum(x => x.Amount),
+                    configuration.Rate, configuration.FixedAmount, configuration.CalculationMethod, configuration.CalculationBase));
+                lines.Add(new PayrollLine
+                {
+                    CompanyId = companyId, PayrollRunId = run.Id, EmployeeId = employee.Id,
+                    ItemDefinitionId = definition.Id, Category = definition.Category, Amount = amount,
+                    Rate = configuration.CalculationMethod == BenefitCalculationMethod.PercentageOfBase ? configuration.Rate : null,
+                    CalculationBasis = configuration.CalculationBase == BenefitCalculationBase.BaseSalary ? employee.BaseSalary : basisEarnings.Sum(x => x.Amount),
+                    Currency = currency,
+                    CalculationDetailsJson = JsonSerializer.Serialize(new { benefit = item.Code, configuration.Id, configuration.EffectiveFrom, configuration.EffectiveTo })
+                });
+            }
+        }
+
+        var riskAssignments = await benefits.ListEffectiveEmployeeRiskClassesAsync(companyId, date, ct);
+        foreach (var assignment in riskAssignments.Where(x => employees.Any(e => e.Id == x.EmployeeId)))
+        {
+            var risk = await benefits.GetRiskClassAsync(companyId, assignment.ArlRiskClassId, ct)
+                ?? throw new MissingConfigurationException($"ARL risk class {assignment.ArlRiskClassId} is missing.");
+            if (!risk.IsActive) continue;
+            var item = await benefits.GetItemAsync(companyId, risk.BenefitItemId, ct)
+                ?? throw new MissingConfigurationException($"ARL benefit item for risk class '{risk.Code}' is missing.");
+            if (!item.IsActive) continue;
+            var definition = await definitions.GetByIdAsync(companyId, item.PayrollItemDefinitionId, ct)
+                ?? throw new MissingConfigurationException($"Payroll item for ARL benefit '{item.Code}' is missing.");
+            var employee = employees.First(e => e.Id == assignment.EmployeeId);
+            var basis = earnings.Where(x => x.EmployeeId == employee.Id && x.Category == PayrollItemCategory.Earning).Sum(x => x.Amount);
+            lines.Add(new PayrollLine
+            {
+                CompanyId = companyId, PayrollRunId = run.Id, EmployeeId = employee.Id,
+                ItemDefinitionId = definition.Id, Category = definition.Category, Amount = Math.Round(basis * risk.Rate / 100m, 2, MidpointRounding.AwayFromZero),
+                Rate = risk.Rate, CalculationBasis = basis, Currency = currency,
+                CalculationDetailsJson = JsonSerializer.Serialize(new { arl = risk.Code, risk.Id, risk.SourceReference, assignment.EffectiveFrom, assignment.EffectiveTo })
+            });
+        }
+        return lines;
+    }
+
+    private static bool IsAllowance(PayrollLine line, IReadOnlyList<PayrollItemDefinition> definitions) =>
+        definitions.Any(d => d.Id == line.ItemDefinitionId
+            && d.Code is "CO.AUX_TRANSPORTE" or "CO.AUX_CONECTIVIDAD");
 
     public Task<PayrollRunDto> SubmitForApprovalAsync(Guid companyId, Guid runId, CancellationToken ct) =>
         TransitionAsync(companyId, runId, CompanyRoles.PayrollOperations, "Submitted", (run, _) => run.Submit(), ct);
@@ -204,6 +274,9 @@ public sealed class PayrollRunService(
             itemDefinitions = input.ItemDefinitions
                 .Where(i => usedItemIds.Contains(i.Id))
                 .Select(i => new { i.Id, i.Code, i.Category, i.CalculationMethod, i.Payer }),
+            benefits = result.Lines
+                .Where(l => l.Category is PayrollItemCategory.EmployerContribution or PayrollItemCategory.StatutoryBenefit)
+                .Select(l => new { l.EmployeeId, l.ItemDefinitionId, l.Amount, l.Rate, l.CalculationBasis, l.CalculationDetailsJson }),
             exchangeRate = rate is null ? null : new { rate.Id, rate.FromCurrency, rate.ToCurrency, rate.Rate, rate.RateDate, rate.Source },
             statutory = statutoryResult?.Snapshot
         };

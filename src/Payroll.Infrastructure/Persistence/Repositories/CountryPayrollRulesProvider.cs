@@ -26,6 +26,23 @@ internal sealed class CountryPayrollRulesProvider(PayrollDbContext db) : ICountr
             : new CountryRule(rule.Id, rule.CountryCode, rule.RuleCode, rule.Jurisdiction, rule.Version, rule.EffectiveFrom, rule.EffectiveTo, rule.SourceReference, ParseParameters(rule.ParametersJson));
     }
 
+    public async Task<CountryRule?> FindLatestRuleAsync(string countryCode, string ruleCode, string jurisdiction, CancellationToken ct)
+    {
+        var country = countryCode.Trim().ToUpperInvariant();
+        var rule = await db.CountryPayrollRules.AsNoTracking()
+            .Where(r => r.CountryCode == country
+                && r.RuleCode == ruleCode
+                && r.Jurisdiction == jurisdiction
+                && r.IsActive)
+            .OrderByDescending(r => r.EffectiveFrom)
+            .ThenByDescending(r => r.Version)
+            .FirstOrDefaultAsync(ct);
+
+        return rule is null
+            ? null
+            : new CountryRule(rule.Id, rule.CountryCode, rule.RuleCode, rule.Jurisdiction, rule.Version, rule.EffectiveFrom, rule.EffectiveTo, rule.SourceReference, ParseParameters(rule.ParametersJson));
+    }
+
     private static Dictionary<string, decimal> ParseParameters(string json)
     {
         var parameters = new Dictionary<string, decimal>(StringComparer.Ordinal);

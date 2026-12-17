@@ -41,6 +41,55 @@ namespace Payroll.Infrastructure.Persistence.Migrations
                     b.ToTable("DataProtectionKeys");
                 });
 
+            modelBuilder.Entity("Payroll.Domain.Entities.AllowanceConfiguration", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)");
+
+                    b.Property<DateOnly>("EffectiveFrom")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly?>("EffectiveTo")
+                        .HasColumnType("date");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<decimal>("MinimumWage")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<decimal>("MonthlyAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<string>("SourceReference")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyId", "Type", "EffectiveFrom")
+                        .IsUnique();
+
+                    b.HasIndex("CompanyId", "Type", "EffectiveFrom", "EffectiveTo");
+
+                    b.ToTable("allowance_configurations", (string)null);
+                });
+
             modelBuilder.Entity("Payroll.Domain.Entities.Approval", b =>
                 {
                     b.Property<Guid>("Id")
@@ -78,6 +127,52 @@ namespace Payroll.Infrastructure.Persistence.Migrations
                     b.ToTable("approvals", (string)null);
                 });
 
+            modelBuilder.Entity("Payroll.Domain.Entities.ArlRiskClass", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("BenefitItemId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<decimal>("Rate")
+                        .HasPrecision(18, 8)
+                        .HasColumnType("numeric(18,8)");
+
+                    b.Property<string>("SourceReference")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BenefitItemId");
+
+                    b.HasIndex("CompanyId", "Code")
+                        .IsUnique();
+
+                    b.ToTable("arl_risk_classes", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_arl_risk_classes_rate", "\"Rate\" >= 0");
+                        });
+                });
+
             modelBuilder.Entity("Payroll.Domain.Entities.AuditEvent", b =>
                 {
                     b.Property<Guid>("Id")
@@ -113,6 +208,107 @@ namespace Payroll.Infrastructure.Persistence.Migrations
                     b.HasIndex("CompanyId", "OccurredAtUtc");
 
                     b.ToTable("audit_events", (string)null);
+                });
+
+            modelBuilder.Entity("Payroll.Domain.Entities.BenefitConfiguration", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("BenefitItemId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("CalculationBase")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<string>("CalculationMethod")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateOnly>("EffectiveFrom")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly?>("EffectiveTo")
+                        .HasColumnType("date");
+
+                    b.Property<decimal>("FixedAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<decimal>("Rate")
+                        .HasPrecision(18, 8)
+                        .HasColumnType("numeric(18,8)");
+
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.Property<string>("SourceReference")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BenefitItemId");
+
+                    b.HasIndex("CompanyId", "BenefitItemId", "EffectiveFrom");
+
+                    b.ToTable("benefit_configurations", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_benefit_configuration_dates", "\"EffectiveTo\" IS NULL OR \"EffectiveTo\" >= \"EffectiveFrom\"");
+                        });
+                });
+
+            modelBuilder.Entity("Payroll.Domain.Entities.BenefitItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<Guid>("PayrollItemDefinitionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PayrollItemDefinitionId");
+
+                    b.HasIndex("CompanyId", "Code")
+                        .IsUnique();
+
+                    b.ToTable("benefit_items", (string)null);
                 });
 
             modelBuilder.Entity("Payroll.Domain.Entities.Company", b =>
@@ -333,6 +529,32 @@ namespace Payroll.Infrastructure.Persistence.Migrations
                             RuleCode = "EC.IESS_EMPLOYEE",
                             SourceReference = "SEED - unverified placeholder; confirm rate and effective date with a qualified payroll specialist before production use.",
                             Version = 1
+                        },
+                        new
+                        {
+                            Id = new Guid("0190a000-0000-7000-8000-000000000004"),
+                            CountryCode = "CO",
+                            EffectiveFrom = new DateOnly(2024, 1, 1),
+                            IsActive = true,
+                            Jurisdiction = "NATIONAL",
+                            ParametersJson = "{\"rate\": 0.085}",
+                            RowVersion = 0u,
+                            RuleCode = "CO.HEALTH_EMPLOYER",
+                            SourceReference = "User-provided Colombian employer contribution rate; verify against the authoritative rule before production use.",
+                            Version = 1
+                        },
+                        new
+                        {
+                            Id = new Guid("0190a000-0000-7000-8000-000000000005"),
+                            CountryCode = "CO",
+                            EffectiveFrom = new DateOnly(2024, 1, 1),
+                            IsActive = true,
+                            Jurisdiction = "NATIONAL",
+                            ParametersJson = "{\"rate\": 0.12}",
+                            RowVersion = 0u,
+                            RuleCode = "CO.PENSION_EMPLOYER",
+                            SourceReference = "User-provided Colombian employer contribution rate; verify against the authoritative rule before production use.",
+                            Version = 1
                         });
                 });
 
@@ -398,6 +620,9 @@ namespace Payroll.Infrastructure.Persistence.Migrations
                         .HasMaxLength(50)
                         .HasColumnType("character varying(50)");
 
+                    b.Property<bool>("EmployerProvidesTransport")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("EmploymentStatus")
                         .IsRequired()
                         .HasMaxLength(50)
@@ -448,6 +673,11 @@ namespace Payroll.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("UserId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("WorkModality")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
                     b.HasKey("Id");
 
                     b.HasIndex("DepartmentId");
@@ -464,6 +694,76 @@ namespace Payroll.Infrastructure.Persistence.Migrations
                     b.HasIndex("CompanyId", "UserId");
 
                     b.ToTable("employees", (string)null);
+                });
+
+            modelBuilder.Entity("Payroll.Domain.Entities.EmployeeArlRiskClass", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ArlRiskClassId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateOnly>("EffectiveFrom")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly?>("EffectiveTo")
+                        .HasColumnType("date");
+
+                    b.Property<Guid>("EmployeeId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ArlRiskClassId");
+
+                    b.HasIndex("EmployeeId");
+
+                    b.HasIndex("CompanyId", "EmployeeId", "EffectiveFrom")
+                        .IsUnique();
+
+                    b.ToTable("employee_arl_risk_classes", (string)null);
+                });
+
+            modelBuilder.Entity("Payroll.Domain.Entities.EmployeeBenefitAssociation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("BenefitItemId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateOnly>("EffectiveFrom")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly?>("EffectiveTo")
+                        .HasColumnType("date");
+
+                    b.Property<Guid>("EmployeeId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BenefitItemId");
+
+                    b.HasIndex("EmployeeId");
+
+                    b.HasIndex("CompanyId", "EmployeeId", "BenefitItemId", "EffectiveFrom")
+                        .IsUnique();
+
+                    b.ToTable("employee_benefit_associations", (string)null);
                 });
 
             modelBuilder.Entity("Payroll.Domain.Entities.EmployeePaySchedule", b =>
@@ -1416,6 +1716,15 @@ namespace Payroll.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Payroll.Domain.Entities.AllowanceConfiguration", b =>
+                {
+                    b.HasOne("Payroll.Domain.Entities.Company", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Payroll.Domain.Entities.Approval", b =>
                 {
                     b.HasOne("Payroll.Domain.Entities.UserAccount", null)
@@ -1427,6 +1736,51 @@ namespace Payroll.Infrastructure.Persistence.Migrations
                     b.HasOne("Payroll.Domain.Entities.PayrollRun", null)
                         .WithMany("Approvals")
                         .HasForeignKey("PayrollRunId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Payroll.Domain.Entities.ArlRiskClass", b =>
+                {
+                    b.HasOne("Payroll.Domain.Entities.BenefitItem", null)
+                        .WithMany()
+                        .HasForeignKey("BenefitItemId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Payroll.Domain.Entities.Company", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Payroll.Domain.Entities.BenefitConfiguration", b =>
+                {
+                    b.HasOne("Payroll.Domain.Entities.BenefitItem", null)
+                        .WithMany()
+                        .HasForeignKey("BenefitItemId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Payroll.Domain.Entities.Company", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Payroll.Domain.Entities.BenefitItem", b =>
+                {
+                    b.HasOne("Payroll.Domain.Entities.Company", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Payroll.Domain.Entities.PayrollItemDefinition", null)
+                        .WithMany()
+                        .HasForeignKey("PayrollItemDefinitionId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
@@ -1493,6 +1847,48 @@ namespace Payroll.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("Department");
+                });
+
+            modelBuilder.Entity("Payroll.Domain.Entities.EmployeeArlRiskClass", b =>
+                {
+                    b.HasOne("Payroll.Domain.Entities.ArlRiskClass", null)
+                        .WithMany()
+                        .HasForeignKey("ArlRiskClassId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Payroll.Domain.Entities.Company", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Payroll.Domain.Entities.Employee", null)
+                        .WithMany()
+                        .HasForeignKey("EmployeeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Payroll.Domain.Entities.EmployeeBenefitAssociation", b =>
+                {
+                    b.HasOne("Payroll.Domain.Entities.BenefitItem", null)
+                        .WithMany()
+                        .HasForeignKey("BenefitItemId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Payroll.Domain.Entities.Company", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Payroll.Domain.Entities.Employee", null)
+                        .WithMany()
+                        .HasForeignKey("EmployeeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Payroll.Domain.Entities.EmployeePaySchedule", b =>

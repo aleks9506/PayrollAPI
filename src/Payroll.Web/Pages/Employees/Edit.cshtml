@@ -21,6 +21,8 @@
         <div class="col-md-3"><label asp-for="Input.PayType" class="form-label">Pay type</label><select asp-for="Input.PayType" asp-items="Html.GetEnumSelectList<PayType>()" class="form-select"></select></div>
         <div class="col-md-3"><label asp-for="Input.BaseSalary" class="form-label">Base salary</label><input asp-for="Input.BaseSalary" type="text" inputmode="decimal" class="form-control" /><span asp-validation-for="Input.BaseSalary" class="text-danger"></span></div>
         <div class="col-md-2"><label asp-for="Input.Currency" class="form-label"></label><input asp-for="Input.Currency" class="form-control" maxlength="3" /><span asp-validation-for="Input.Currency" class="text-danger"></span></div>
+        <div class="col-md-3"><label asp-for="Input.WorkModality" class="form-label">Work modality</label><select asp-for="Input.WorkModality" asp-items="Html.GetEnumSelectList<WorkModality>()" class="form-select"></select></div>
+        <div class="col-md-3 form-check mt-4 ms-2"><input asp-for="Input.EmployerProvidesTransport" class="form-check-input" /><label asp-for="Input.EmployerProvidesTransport" class="form-check-label">Employer provides transport</label></div>
     </div>
     <div class="card mb-3">
         <div class="card-body">

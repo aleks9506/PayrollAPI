@@ -25,7 +25,7 @@ public static class Mappers
     public static EmployeeDto ToDto(this Employee e) => new(
         e.Id, e.EmployeeNumber, e.FirstName, e.LastName, e.Email, e.JobTitle, e.DepartmentId,
         e.Department?.Name, e.TeamId, e.RepresentativeId,
-        e.HireDate, e.EndDate, e.EmploymentStatus, e.PayType, e.BaseSalary, e.Currency);
+        e.HireDate, e.EndDate, e.EmploymentStatus, e.PayType, e.BaseSalary, e.Currency, e.WorkModality, e.EmployerProvidesTransport);
 
     public static PayrollPeriodDto ToDto(this PayrollPeriod p) =>
         new(p.Id, p.PayScheduleId, p.StartDate, p.EndDate, p.PayDate, p.Status);

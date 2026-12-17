@@ -131,6 +131,7 @@ internal sealed class EmployeeConfiguration : IEntityTypeConfiguration<Employee>
         b.Property(x => x.Currency).HasMaxLength(3);
         b.Property(x => x.PaymentDetailsReference).HasMaxLength(200);
         b.Property(x => x.BaseSalary).Money();
+        b.Property(x => x.WorkModality).HasConversion<string>().HasMaxLength(30);
         b.Property(x => x.RowVersion).IsRowVersion();
         b.HasOne<Company>().WithMany().HasForeignKey(x => x.CompanyId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne(x => x.Department).WithMany().HasForeignKey(x => x.DepartmentId).OnDelete(DeleteBehavior.Restrict);
@@ -139,6 +140,22 @@ internal sealed class EmployeeConfiguration : IEntityTypeConfiguration<Employee>
         b.HasOne<UserAccount>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(x => new { x.CompanyId, x.EmployeeNumber }).IsUnique();
         b.HasIndex(x => new { x.CompanyId, x.UserId });
+    }
+}
+
+internal sealed class AllowanceConfigurationEntityConfiguration : IEntityTypeConfiguration<Payroll.Domain.Entities.AllowanceConfiguration>
+{
+    public void Configure(EntityTypeBuilder<Payroll.Domain.Entities.AllowanceConfiguration> b)
+    {
+        b.ToTable("allowance_configurations");
+        b.Property(x => x.Type).HasConversion<string>().HasMaxLength(40);
+        b.Property(x => x.MonthlyAmount).Money();
+        b.Property(x => x.MinimumWage).Money();
+        b.Property(x => x.Currency).HasMaxLength(3);
+        b.Property(x => x.SourceReference).HasMaxLength(500);
+        b.HasOne<Company>().WithMany().HasForeignKey(x => x.CompanyId).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(x => new { x.CompanyId, x.Type, x.EffectiveFrom }).IsUnique();
+        b.HasIndex(x => new { x.CompanyId, x.Type, x.EffectiveFrom, x.EffectiveTo });
     }
 }
 
@@ -407,5 +424,74 @@ internal sealed class AuditEventConfiguration : IEntityTypeConfiguration<AuditEv
         b.Property(x => x.EntityType).HasMaxLength(100);
         b.Property(x => x.MetadataJson).HasColumnType("jsonb");
         b.HasIndex(x => new { x.CompanyId, x.OccurredAtUtc });
+    }
+
+    internal sealed class BenefitItemConfiguration : IEntityTypeConfiguration<BenefitItem>
+    {
+        public void Configure(EntityTypeBuilder<BenefitItem> b)
+        {
+            b.ToTable("benefit_items");
+            b.Property(x => x.Code).HasMaxLength(50);
+            b.Property(x => x.Name).HasMaxLength(200);
+            b.Property(x => x.RowVersion).IsRowVersion();
+            b.HasOne<Company>().WithMany().HasForeignKey(x => x.CompanyId).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne<PayrollItemDefinition>().WithMany().HasForeignKey(x => x.PayrollItemDefinitionId).OnDelete(DeleteBehavior.Restrict);
+            b.HasIndex(x => new { x.CompanyId, x.Code }).IsUnique();
+        }
+    }
+
+    internal sealed class BenefitConfigurationConfiguration : IEntityTypeConfiguration<BenefitConfiguration>
+    {
+        public void Configure(EntityTypeBuilder<BenefitConfiguration> b)
+        {
+            b.ToTable("benefit_configurations", t => t.HasCheckConstraint("ck_benefit_configuration_dates", "\"EffectiveTo\" IS NULL OR \"EffectiveTo\" >= \"EffectiveFrom\""));
+            b.Property(x => x.Rate).HasPrecision(18, 8);
+            b.Property(x => x.FixedAmount).Money();
+            b.Property(x => x.SourceReference).HasMaxLength(500);
+            b.Property(x => x.RowVersion).IsRowVersion();
+            b.HasOne<BenefitItem>().WithMany().HasForeignKey(x => x.BenefitItemId).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne<Company>().WithMany().HasForeignKey(x => x.CompanyId).OnDelete(DeleteBehavior.Restrict);
+            b.HasIndex(x => new { x.CompanyId, x.BenefitItemId, x.EffectiveFrom });
+        }
+    }
+
+    internal sealed class EmployeeBenefitAssociationConfiguration : IEntityTypeConfiguration<EmployeeBenefitAssociation>
+    {
+        public void Configure(EntityTypeBuilder<EmployeeBenefitAssociation> b)
+        {
+            b.ToTable("employee_benefit_associations");
+            b.HasOne<Employee>().WithMany().HasForeignKey(x => x.EmployeeId).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne<BenefitItem>().WithMany().HasForeignKey(x => x.BenefitItemId).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne<Company>().WithMany().HasForeignKey(x => x.CompanyId).OnDelete(DeleteBehavior.Restrict);
+            b.HasIndex(x => new { x.CompanyId, x.EmployeeId, x.BenefitItemId, x.EffectiveFrom }).IsUnique();
+        }
+    }
+
+    internal sealed class ArlRiskClassConfiguration : IEntityTypeConfiguration<ArlRiskClass>
+    {
+        public void Configure(EntityTypeBuilder<ArlRiskClass> b)
+        {
+            b.ToTable("arl_risk_classes");
+            b.Property(x => x.Code).HasMaxLength(50);
+            b.Property(x => x.Name).HasMaxLength(200);
+            b.Property(x => x.Rate).HasPrecision(18, 8);
+            b.Property(x => x.SourceReference).HasMaxLength(500);
+            b.HasOne<Company>().WithMany().HasForeignKey(x => x.CompanyId).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne<BenefitItem>().WithMany().HasForeignKey(x => x.BenefitItemId).OnDelete(DeleteBehavior.Restrict);
+            b.HasIndex(x => new { x.CompanyId, x.Code }).IsUnique();
+            b.ToTable(t => t.HasCheckConstraint("ck_arl_risk_classes_rate", "\"Rate\" >= 0"));
+        }
+    }
+
+    internal sealed class EmployeeArlRiskClassConfiguration : IEntityTypeConfiguration<EmployeeArlRiskClass>
+    {
+        public void Configure(EntityTypeBuilder<EmployeeArlRiskClass> b)
+        {
+            b.ToTable("employee_arl_risk_classes");
+            b.HasOne<Employee>().WithMany().HasForeignKey(x => x.EmployeeId).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne<ArlRiskClass>().WithMany().HasForeignKey(x => x.ArlRiskClassId).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne<Company>().WithMany().HasForeignKey(x => x.CompanyId).OnDelete(DeleteBehavior.Restrict);
+            b.HasIndex(x => new { x.CompanyId, x.EmployeeId, x.EffectiveFrom }).IsUnique();
+        }
     }
 }

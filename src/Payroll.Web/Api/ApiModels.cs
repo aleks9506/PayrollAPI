@@ -9,6 +9,8 @@ public enum CompanyRole { Administrator, HumanResources, Payroll, Approver, Empl
 public enum PayFrequency { Weekly, Biweekly, Monthly }
 public enum PayType { Salaried, Hourly, Commission }
 public enum EmploymentStatus { Active, Inactive, Terminated }
+public enum WorkModality { OnSite, Hybrid, Telework, WorkFromHome }
+public enum AllowanceType { Transportation, DigitalConnectivity }
 public enum PayrollPeriodStatus { Open, Cancelled }
 public enum PayrollRunStatus { Draft, Calculated, Submitted, Approved, Rejected, Closed, Cancelled }
 public enum PayrollItemCategory { Earning, Deduction, EmployerContribution, StatutoryBenefit }
@@ -16,6 +18,8 @@ public enum CalculationMethod { BaseSalary, FixedAmount, RulePercentage, Country
 public enum PayerType { Employee, Employer, Both }
 public enum VacationTransactionType { Accrual, Use, Adjustment }
 public enum ApprovalDecision { Approved, Rejected }
+public enum BenefitCalculationMethod { PercentageOfBase, FixedAmount }
+public enum BenefitCalculationBase { BaseSalary, GrossEarnings }
 
 public sealed record PagedResult<T>(IReadOnlyList<T> Items, int Page, int PageSize, int TotalCount);
 
@@ -75,12 +79,14 @@ public sealed record EmployeeRequest(
     PayType PayType,
     [Range(0, 1e15)] decimal BaseSalary,
     [Required, StringLength(3, MinimumLength = 3)] string Currency,
-    [StringLength(200)] string? PaymentDetailsReference);
+    [StringLength(200)] string? PaymentDetailsReference,
+    WorkModality WorkModality = WorkModality.OnSite,
+    bool EmployerProvidesTransport = false);
 
 public sealed record EmployeeDto(
     Guid Id, string EmployeeNumber, string FirstName, string LastName, string? Email,     string JobTitle, Guid? DepartmentId, string? DepartmentName,
     Guid? TeamId, Guid? RepresentativeId, DateOnly HireDate, DateOnly? EndDate, EmploymentStatus EmploymentStatus,
-    PayType PayType, decimal BaseSalary, string Currency)
+    PayType PayType, decimal BaseSalary, string Currency, WorkModality WorkModality, bool EmployerProvidesTransport)
 {
     public string FullName => $"{FirstName} {LastName}";
 }
@@ -221,3 +227,16 @@ public sealed record PayrollReportDto(
     IReadOnlyList<PayrollReportRowDto> Rows, IReadOnlyList<PayrollReportTotalDto> Totals);
 
 public sealed record AuditEventDto(Guid Id, Guid ActorUserId, string Action, string EntityType, Guid EntityId, DateTime OccurredAtUtc, string? MetadataJson);
+
+public sealed record BenefitItemRequest(string Code, string Name, Guid PayrollItemDefinitionId);
+public sealed record BenefitItemDto(Guid Id, string Code, string Name, Guid PayrollItemDefinitionId, bool IsActive);
+public sealed record SetBenefitItemStatusRequest(bool IsActive);
+public sealed record BenefitsInitializationDto(int BenefitItemsCreated, int ConfigurationsCreated, int EmployeeAssociationsCreated, int ArlRiskClassesCreated);
+public sealed record BenefitConfigurationRequest(Guid BenefitItemId, BenefitCalculationMethod CalculationMethod, BenefitCalculationBase CalculationBase, decimal Rate, decimal FixedAmount, DateOnly EffectiveFrom, DateOnly? EffectiveTo, string SourceReference);
+public sealed record BenefitConfigurationDto(Guid Id, Guid BenefitItemId, BenefitCalculationMethod CalculationMethod, BenefitCalculationBase CalculationBase, decimal Rate, decimal FixedAmount, DateOnly EffectiveFrom, DateOnly? EffectiveTo, string SourceReference, bool IsActive);
+public sealed record EmployeeBenefitAssociationRequest(Guid EmployeeId, Guid BenefitItemId, DateOnly EffectiveFrom, DateOnly? EffectiveTo);
+public sealed record EmployeeBenefitAssociationDto(Guid Id, Guid EmployeeId, Guid BenefitItemId, DateOnly EffectiveFrom, DateOnly? EffectiveTo, bool IsActive);
+public sealed record ArlRiskClassRequest(string Code, string Name, Guid BenefitItemId, decimal Rate, string SourceReference);
+public sealed record ArlRiskClassDto(Guid Id, string Code, string Name, Guid BenefitItemId, decimal Rate, string SourceReference, bool IsActive);
+public sealed record EmployeeArlRiskClassRequest(Guid EmployeeId, Guid ArlRiskClassId, DateOnly EffectiveFrom, DateOnly? EffectiveTo);
+public sealed record EmployeeArlRiskClassDto(Guid Id, Guid EmployeeId, Guid ArlRiskClassId, DateOnly EffectiveFrom, DateOnly? EffectiveTo, bool IsActive);

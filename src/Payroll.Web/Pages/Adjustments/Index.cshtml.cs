@@ -12,6 +12,7 @@ public sealed class IndexModel(IPayrollSetupApi setup, IPeopleApi people) : Payr
     [BindProperty(SupportsGet = true)] public Guid? Edit { get; set; }
     [BindProperty(SupportsGet = true)] public Guid? EditCommission { get; set; }
     [BindProperty(SupportsGet = true)] public Guid? PeriodId { get; set; }
+    [BindProperty(SupportsGet = true)] public string Tab { get; set; } = "adjustments";
 
     [BindProperty]
     public PayrollAdjustmentRequest Input { get; set; } = new(Guid.Empty, Guid.Empty, Guid.Empty, 0m, "");
@@ -31,11 +32,13 @@ public sealed class IndexModel(IPayrollSetupApi setup, IPeopleApi people) : Payr
         await LoadAsync();
         if (Edit is { } id)
         {
+            Tab = "adjustments";
             var a = await setup.AdjustmentAsync(id, Ct);
             Input = new PayrollAdjustmentRequest(a.EmployeeId, a.PayrollPeriodId, a.ItemDefinitionId, a.Amount, a.Reason);
         }
         else if (EditCommission is { } cid)
         {
+            Tab = "commission";
             var a = await setup.AdjustmentAsync(cid, Ct);
             Commission = new CommissionRequest(a.EmployeeId, a.PayrollPeriodId, a.EventDate ?? Commission.CommissionDate, a.Amount, a.Reason);
         }
@@ -43,10 +46,9 @@ public sealed class IndexModel(IPayrollSetupApi setup, IPeopleApi people) : Payr
 
     public async Task<IActionResult> OnPostSaveCommissionAsync([Bind(Prefix = nameof(Commission))] CommissionRequest commission)
     {
+        Tab = "commission";
         Commission = commission;
-        // The generic adjustment form shares this page's model state; clear its fields since they are not part of this post.
         ModelState.Clear();
-        // Re-validate only the Commission form
         if (!TryValidateModel(Commission, nameof(Commission)))
         {
             await LoadAsync();
@@ -60,7 +62,7 @@ public sealed class IndexModel(IPayrollSetupApi setup, IPeopleApi people) : Payr
             }, nameof(Commission)))
         {
             Success = "Commission saved.";
-            return RedirectToPage(new { periodId = PeriodId });
+            return RedirectToPage(new { periodId = PeriodId, tab = Tab });
         }
 
         await LoadAsync();
@@ -69,14 +71,16 @@ public sealed class IndexModel(IPayrollSetupApi setup, IPeopleApi people) : Payr
 
     public async Task<IActionResult> OnPostSaveAsync()
     {
-        if (ModelState.IsValid && await TryAsync(async () =>
+        Tab = "adjustments";
+        ModelState.Clear();
+        if (TryValidateModel(Input, nameof(Input)) && await TryAsync(async () =>
             {
                 if (Edit is { } id) await setup.UpdateAdjustmentAsync(id, Input, Ct);
                 else await setup.CreateAdjustmentAsync(Input, Ct);
             }))
         {
             Success = "Adjustment saved.";
-            return RedirectToPage(new { periodId = PeriodId });
+            return RedirectToPage(new { periodId = PeriodId, tab = Tab });
         }
 
         await LoadAsync();

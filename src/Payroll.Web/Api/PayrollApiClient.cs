@@ -62,6 +62,21 @@ public sealed class PayrollApiClient(HttpClient http)
         return await ReadAsync<T>(response, ct);
     }
 
+    public async Task<T?> GetOptionalAsync<T>(string url, CancellationToken ct)
+    {
+        using var response = await http.GetAsync(url, ct);
+        await EnsureSuccessAsync(response, ct);
+        if (response.StatusCode == System.Net.HttpStatusCode.NoContent)
+        {
+            return default;
+        }
+
+        var content = await response.Content.ReadAsStringAsync(ct);
+        return string.IsNullOrWhiteSpace(content)
+            ? default
+            : JsonSerializer.Deserialize<T>(content, JsonOptions);
+    }
+
     public async Task<T> PostAsync<T>(string url, object? body, CancellationToken ct)
     {
         using var response = await http.PostAsJsonAsync(url, body ?? new { }, JsonOptions, ct);

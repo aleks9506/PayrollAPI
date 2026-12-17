@@ -7,3 +7,17 @@ document.addEventListener('submit', function (event) {
         event.preventDefault();
     }
 });
+
+document.addEventListener('change', function (event) {
+    const control = event.target;
+    if (control instanceof HTMLSelectElement && control.dataset.autoSubmit) {
+        const form = control.form;
+        if (!form) {
+            return;
+        }
+
+        const url = new URL(form.action || window.location.href, window.location.origin);
+        url.search = new URLSearchParams(new FormData(form)).toString();
+        window.location.assign(url);
+    }
+});

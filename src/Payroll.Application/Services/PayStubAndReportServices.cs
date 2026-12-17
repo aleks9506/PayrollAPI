@@ -6,6 +6,8 @@ using Payroll.Application.Calculation;
 using Payroll.Application.Common;
 using Payroll.Application.Contracts;
 using Payroll.Application.Mapping;
+using Payroll.Application.Options;
+using Microsoft.Extensions.Options;
 using Payroll.Domain.Entities;
 using Payroll.Domain.Enums;
 
@@ -131,8 +133,10 @@ public sealed class PayrollReportService(
     ICompanyAccessService access,
     IPayrollPeriodRepository periods,
     ICompanyRepository companies,
-    IPayrollReportRepository reports) : IPayrollReportService
+    IPayrollReportRepository reports,
+    IOptions<ReportingOptions> options) : IPayrollReportService
 {
+    private readonly bool allowUnfinalizedRuns = options.Value.AllowUnfinalizedRuns;
     private static readonly CompanyRole[] Readers = [.. CompanyRoles.Staff];
     private static readonly string[] DetailedTypes =
         ["colombia-team", "salary", "social-security", "team-payroll", "statutory-benefits", "total-by-representative"];
@@ -226,7 +230,8 @@ public sealed class PayrollReportService(
             throw new RequestValidationException(nameof(currency), $"Supported currencies are {company.BaseCurrency} and USD.");
         }
 
-        return (company, period, target, await reports.GetLineDetailsAsync(companyId, periodId, employeeId, teamId, ct));
+        return (company, period, target,
+            await reports.GetLineDetailsAsync(companyId, periodId, employeeId, teamId, allowUnfinalizedRuns, ct));
     }
 
     private static PayrollReportDto BuildReport(
@@ -239,7 +244,7 @@ public sealed class PayrollReportService(
             "salary" => [new("employee", "Employee Name", false), new("monthly", "Monthly Payment", true), new("connectivity", "Connectivity Allowance", true), new("total", "Total", true)],
             "social-security" => [new("employee", "Employee Name", false), new("health", "Healthcare", true), new("arl", "Workplace Risk Coverage (ARL)", true), new("pension", "Pension", true), new("family", "Family Compensation Fund", true), new("total", "Total", true)],
             "team-payroll" => [new("summary", "Summary", false), new("cop", "COP", true), new("usd", "USD", true)],
-            "statutory-benefits" => [new("employee", "Employee Name", false), new("severance", "Severance Pay", true), new("interest", "Severance Interest", true), new("bonus", "Service Bonus", true), new("vacation", "Vacation", true), new("equipment", "Work-related Equipment", true), new("total", "Total", true)],
+            "statutory-benefits" => [new("employee", "Employee Name", false), new("severance", "Severance Pay", true), new("interest", "Severance Interest", true), new("bonus", "Service Bonus", true), new("family", "Family Compensation Fund (CCF)", true), new("total", "Total", true)],
             _ => [new("representative", "Representative", false), new("cop", "COP", true), new("usd", "USD", true)]
         };
 
@@ -289,8 +294,7 @@ public sealed class PayrollReportService(
                         SumNullable(group, IsSeverance, currency),
                         SumNullable(group, IsSeveranceInterest, currency),
                         SumNullable(group, IsServiceBonus, currency),
-                        SumNullable(group, IsVacation, currency),
-                        SumNullable(group, IsEquipment, currency)
+                        SumNullable(group, IsFamily, currency)
                     };
                     rows.Add(new([first.EmployeeName], [.. values, values.Where(x => x is not null).Sum(x => x ?? 0m)]));
                 }
@@ -338,12 +342,11 @@ public sealed class PayrollReportService(
     private static bool IsPension(ReportLineDetail x) => Has(x, "PENSION", "PENSIÓN");
     private static bool IsFamily(ReportLineDetail x) => Has(x, "FAMILY", "FAMILIAR", "COMPENSATION", "COMPENSACION", "CAJA");
     private static bool IsSocial(ReportLineDetail x) => IsHealth(x) || IsArl(x) || IsPension(x) || IsFamily(x);
-    private static bool IsSeverance(ReportLineDetail x) => Has(x, "SEVERANCE", "CESANT");
+    private static bool IsSeverance(ReportLineDetail x) =>
+        !IsSeveranceInterest(x) && Has(x, "SEVERANCE", "CESANT");
     private static bool IsSeveranceInterest(ReportLineDetail x) => Has(x, "SEVERANCE_INTEREST", "INTEREST", "INTERESES");
     private static bool IsServiceBonus(ReportLineDetail x) => Has(x, "SERVICE_BONUS", "BONUS", "PRIMA");
-    private static bool IsVacation(ReportLineDetail x) => Has(x, "VACATION", "VACACIONES");
-    private static bool IsEquipment(ReportLineDetail x) => Has(x, "EQUIPMENT", "DOTACION");
-    private static bool IsBenefit(ReportLineDetail x) => IsSeverance(x) || IsSeveranceInterest(x) || IsServiceBonus(x) || IsVacation(x) || IsEquipment(x);
+    private static bool IsBenefit(ReportLineDetail x) => IsSeverance(x) || IsSeveranceInterest(x) || IsServiceBonus(x) || IsFamily(x);
     private static bool Has(ReportLineDetail x, params string[] terms) =>
         terms.Any(term => x.ItemCode.Contains(term, StringComparison.OrdinalIgnoreCase)
             || x.ItemName.Contains(term, StringComparison.OrdinalIgnoreCase));
@@ -452,7 +455,7 @@ public sealed class PayrollReportService(
             throw new RequestValidationException(nameof(currency), $"Supported currencies are {company.BaseCurrency} and USD.");
         }
 
-        var totals = await reports.GetLineTotalsAsync(companyId, periodId, ct);
+        var totals = await reports.GetLineTotalsAsync(companyId, periodId, allowUnfinalizedRuns, ct);
         if (target == "USD" && target != company.BaseCurrency && totals.Any(t => t.UsdRate is null))
         {
             throw new ConflictException("A payroll run in this period has no stored exchange rate; USD conversion is unavailable.");

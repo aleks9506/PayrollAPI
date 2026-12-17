@@ -23,6 +23,7 @@ public sealed class PayrollDbContext(DbContextOptions<PayrollDbContext> options,
     public DbSet<Representative> Representatives => Set<Representative>();
     public DbSet<Department> Departments => Set<Department>();
     public DbSet<Employee> Employees => Set<Employee>();
+    public DbSet<AllowanceConfiguration> AllowanceConfigurations => Set<AllowanceConfiguration>();
     public DbSet<PaySchedule> PaySchedules => Set<PaySchedule>();
     public DbSet<EmployeePaySchedule> EmployeePaySchedules => Set<EmployeePaySchedule>();
     public DbSet<PayrollPeriod> PayrollPeriods => Set<PayrollPeriod>();
@@ -43,6 +44,11 @@ public sealed class PayrollDbContext(DbContextOptions<PayrollDbContext> options,
     public DbSet<ExchangeRate> ExchangeRates => Set<ExchangeRate>();
     public DbSet<PayStub> PayStubs => Set<PayStub>();
     public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();
+    public DbSet<BenefitItem> BenefitItems => Set<BenefitItem>();
+    public DbSet<BenefitConfiguration> BenefitConfigurations => Set<BenefitConfiguration>();
+    public DbSet<EmployeeBenefitAssociation> EmployeeBenefitAssociations => Set<EmployeeBenefitAssociation>();
+    public DbSet<ArlRiskClass> ArlRiskClasses => Set<ArlRiskClass>();
+    public DbSet<EmployeeArlRiskClass> EmployeeArlRiskClasses => Set<EmployeeArlRiskClass>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

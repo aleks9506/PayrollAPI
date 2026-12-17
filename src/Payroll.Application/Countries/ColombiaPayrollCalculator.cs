@@ -5,7 +5,9 @@ namespace Payroll.Application.Countries;
 public static class ColombiaRuleCodes
 {
     public const string HealthEmployee = "CO.HEALTH_EMPLOYEE";
+    public const string HealthEmployer = "CO.HEALTH_EMPLOYER";
     public const string PensionEmployee = "CO.PENSION_EMPLOYEE";
+    public const string PensionEmployer = "CO.PENSION_EMPLOYER";
     public const string PensionSolidarityEmployee = "CO.PENSION_SOLIDARITY_EMPLOYEE";
 
     /// <summary>
@@ -38,6 +40,12 @@ public static class ColombiaDeductionCodes
     public const string PensionSolidarity = "PENSION_SOLIDARITY_EMPLOYEE";
 }
 
+public static class ColombiaEmployerContributionCodes
+{
+    public const string Health = "HEALTH_EMPLOYER";
+    public const string Pension = "PENSION_EMPLOYER";
+}
+
 /// <summary>
 /// Colombia: employee health and pension contributions on the contribution base, plus the pension solidarity
 /// contribution as a separate deduction when applicable. All rates come from effective-dated country rules.
@@ -46,9 +54,15 @@ public sealed class ColombiaPayrollCalculator(IOptions<ColombiaPayrollOptions> o
     : CountryPayrollCalculator<ColombiaPayrollInput>(options.Value, rules)
 {
     public override StatutoryProfile Profile { get; } = new(
-        [ColombiaRuleCodes.HealthEmployee, ColombiaRuleCodes.PensionEmployee],
+        [
+            ColombiaRuleCodes.HealthEmployee,
+            ColombiaRuleCodes.PensionEmployee,
+            ColombiaRuleCodes.HealthEmployer,
+            ColombiaRuleCodes.PensionEmployer
+        ],
         [ColombiaBaseCategories.Health, ColombiaBaseCategories.Pension],
-        [ColombiaDeductionCodes.Health, ColombiaDeductionCodes.Pension]);
+        [ColombiaDeductionCodes.Health, ColombiaDeductionCodes.Pension],
+        [ColombiaEmployerContributionCodes.Health, ColombiaEmployerContributionCodes.Pension]);
 
     protected override ColombiaPayrollInput CreateTypedInput(DateOnly effectiveDate, decimal totalEarnings, IReadOnlyDictionary<string, decimal> contributionBases) =>
         new(effectiveDate, totalEarnings, ContributionBase: 0) { ContributionBases = contributionBases };
@@ -74,5 +88,31 @@ public sealed class ColombiaPayrollCalculator(IOptions<ColombiaPayrollOptions> o
         }
 
         return deductions;
+    }
+
+    protected override async Task<IReadOnlyList<EmployerContribution>> CalculateEmployerContributionsAsync(
+        ColombiaPayrollInput input,
+        CancellationToken ct)
+    {
+        var healthBase = input.ContributionBaseFor(ColombiaBaseCategories.Health);
+        var pensionBase = input.ContributionBaseFor(ColombiaBaseCategories.Pension);
+
+        return
+        [
+            await RateContributionAsync(
+                ColombiaEmployerContributionCodes.Health,
+                "Employer health contribution",
+                ColombiaRuleCodes.HealthEmployer,
+                healthBase,
+                input.EffectiveDate,
+                ct),
+            await RateContributionAsync(
+                ColombiaEmployerContributionCodes.Pension,
+                "Employer pension contribution",
+                ColombiaRuleCodes.PensionEmployer,
+                pensionBase,
+                input.EffectiveDate,
+                ct)
+        ];
     }
 }

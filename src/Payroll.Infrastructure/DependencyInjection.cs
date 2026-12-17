@@ -35,6 +35,7 @@ public static class DependencyInjection
         services.AddScoped<IPayScheduleRepository, PayScheduleRepository>();
         services.AddScoped<IPayrollPeriodRepository, PayrollPeriodRepository>();
         services.AddScoped<IPayrollItemDefinitionRepository, PayrollItemDefinitionRepository>();
+        services.AddScoped<IAllowanceConfigurationRepository, AllowanceConfigurationRepository>();
         services.AddScoped<IPayrollRuleRepository, PayrollRuleRepository>();
         services.AddScoped<ICountryPayrollRulesProvider, CountryPayrollRulesProvider>();
         services.AddScoped<IStatutoryConfigurationRepository, StatutoryConfigurationRepository>();
@@ -46,6 +47,7 @@ public static class DependencyInjection
         services.AddScoped<IPayStubRepository, PayStubRepository>();
         services.AddScoped<IPayrollReportRepository, PayrollReportRepository>();
         services.AddScoped<IAuditEventRepository, AuditEventRepository>();
+        services.AddScoped<IBenefitsRepository, BenefitsRepository>();
 
         services.Configure<JwtOptions>(configuration.GetSection(JwtOptions.SectionName));
         services.AddSingleton(sp => new JwtKeyProvider(sp.GetRequiredService<IOptions<JwtOptions>>(), isDevelopment));

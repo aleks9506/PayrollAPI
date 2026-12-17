@@ -1,0 +1,138 @@
+@page
+@model Payroll.Web.Pages.Benefits.ByEmployeeModel
+@{
+    ViewData["Title"] = "Benefits by employee";
+}
+
+<div class="page-heading">
+    <div>
+        <p class="eyebrow">Payroll configuration</p>
+        <h1 class="h2 mb-1">Benefits by employee</h1>
+        <p class="page-subtitle mb-0">Manage effective-dated benefit assignments for each employee.</p>
+    </div>
+    <a class="btn btn-outline-secondary" asp-page="/Benefits/Index">Back to Benefits</a>
+</div>
+
+<div class="alert alert-info" role="note">
+    Select an employee to view current benefits and manage their assignments.
+</div>
+
+@if (Model.CanManage)
+{
+    <section class="card app-panel card-body mb-4" aria-labelledby="employee-selector-heading">
+        <h2 id="employee-selector-heading" class="h5">Select employee</h2>
+        <form method="get">
+            <label asp-for="EmployeeId" class="form-label">Employee</label>
+            <select asp-for="EmployeeId" class="form-select" data-auto-submit="true">
+                <option value="">Select an employee</option>
+                @foreach (var employee in Model.Employees)
+                {
+                    <option value="@employee.Id">@employee.EmployeeNumber — @employee.FullName</option>
+                }
+            </select>
+            <noscript><button class="btn btn-primary mt-3" type="submit">View benefits</button></noscript>
+        </form>
+    </section>
+
+    @if (Model.EmployeeId is { })
+    {
+        <section class="card app-panel card-body mb-4" aria-labelledby="current-benefits-heading">
+            <h2 id="current-benefits-heading" class="h5">Current benefits</h2>
+            @if (Model.Associations.Items.Count == 0)
+            {
+                <p class="text-muted mb-0">This employee has no benefit associations.</p>
+            }
+            else
+            {
+                <div class="table-responsive app-table-wrap">
+                    <table class="table table-sm align-middle app-table">
+                        <thead>
+                            <tr>
+                                <th>Benefit</th>
+                                <th>Effective from</th>
+                                <th>Effective to</th>
+                                <th>Status</th>
+                                <th class="text-end">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                        @foreach (var association in Model.Associations.Items)
+                        {
+                            var item = Model.BenefitItems.FirstOrDefault(x => x.Id == association.BenefitItemId);
+                            <tr>
+                                <td>@(item is null ? Fmt.Short(association.BenefitItemId) : $"{item.Code} — {item.Name}")</td>
+                                <td>@Fmt.Date(association.EffectiveFrom)</td>
+                                <td>@Fmt.Date(association.EffectiveTo)</td>
+                                <td>@(association.IsActive ? "Active" : "Inactive")</td>
+                                <td class="text-end">
+                                    @if (association.IsActive)
+                                    {
+                                        <a class="btn btn-sm btn-outline-primary"
+                                           asp-page="/Benefits/ByEmployee"
+                                           asp-route-employeeId="@Model.EmployeeId"
+                                           asp-route-editAssociationId="@association.Id">Edit</a>
+                                        <form method="post" asp-page-handler="Deactivate" class="d-inline">
+                                            <input type="hidden" name="id" value="@association.Id" />
+                                            <input type="hidden" name="employeeId" value="@association.EmployeeId" />
+                                            <button class="btn btn-sm btn-outline-danger" type="submit"
+                                                    data-confirm="Deactivate this employee benefit association?">Deactivate</button>
+                                        </form>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </section>
+
+        <section class="card app-panel card-body" aria-labelledby="association-form-heading">
+            <h2 id="association-form-heading" class="h5">
+                @(Model.AssociationId is null ? "Assign benefit" : "Edit benefit assignment")
+            </h2>
+            <form method="post" asp-page-handler="Save">
+                <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+                <input asp-for="AssociationId" type="hidden" />
+                <input asp-for="AssociationInput.EmployeeId" type="hidden" />
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label asp-for="AssociationInput.BenefitItemId" class="form-label">Benefit item</label>
+                        <select asp-for="AssociationInput.BenefitItemId" class="form-select">
+                            <option value="">Select a benefit</option>
+                            @foreach (var item in Model.BenefitItems.Where(x => x.IsActive))
+                            {
+                                <option value="@item.Id">@item.Code — @item.Name</option>
+                            }
+                        </select>
+                        <span asp-validation-for="AssociationInput.BenefitItemId" class="text-danger"></span>
+                    </div>
+                    <div class="col-md-3">
+                        <label asp-for="AssociationInput.EffectiveFrom" class="form-label">Effective from</label>
+                        <input asp-for="AssociationInput.EffectiveFrom" type="date" class="form-control" />
+                        <span asp-validation-for="AssociationInput.EffectiveFrom" class="text-danger"></span>
+                    </div>
+                    <div class="col-md-3">
+                        <label asp-for="AssociationInput.EffectiveTo" class="form-label">Effective to</label>
+                        <input asp-for="AssociationInput.EffectiveTo" type="date" class="form-control" />
+                        <span asp-validation-for="AssociationInput.EffectiveTo" class="text-danger"></span>
+                    </div>
+                </div>
+                <div class="text-center mt-3">
+                    <button class="btn btn-primary px-4" type="submit">
+                        @(Model.AssociationId is null ? "Save association" : "Update association")
+                    </button>
+                    @if (Model.AssociationId is not null)
+                    {
+                        <a class="btn btn-outline-secondary ms-2"
+                           asp-page="/Benefits/ByEmployee" asp-route-employeeId="@Model.EmployeeId">Cancel</a>
+                    }
+                </div>
+            </form>
+        </section>
+    }
+}
+else
+{
+    <p class="text-muted">You do not have permission to manage employee benefits.</p>
+}

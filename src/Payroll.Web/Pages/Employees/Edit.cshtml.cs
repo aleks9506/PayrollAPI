@@ -13,7 +13,7 @@ public sealed class EditModel(IPeopleApi people) : PayrollPageModel
     [BindProperty]
     public EmployeeRequest Input { get; set; } = new(
         "", "", "", null, "", null, null, null, null, DateOnly.FromDateTime(DateTime.UtcNow), null, PayType.Salaried, 0m,
-        "", null);
+        "", null, WorkModality.OnSite, false);
 
     public IReadOnlyList<SelectListItem> Teams { get; private set; } = [];
     public IReadOnlyList<SelectListItem> Representatives { get; private set; } = [];
@@ -30,7 +30,7 @@ public sealed class EditModel(IPeopleApi people) : PayrollPageModel
             // The API does not return UserId or PaymentDetailsReference, and an update replaces them, so they start blank.
             Input = new EmployeeRequest(
                 e.EmployeeNumber, e.FirstName, e.LastName, e.Email, e.JobTitle, e.DepartmentId, e.TeamId, e.RepresentativeId,
-                null, e.HireDate, e.EndDate, e.PayType, e.BaseSalary, e.Currency, null);
+                null, e.HireDate, e.EndDate, e.PayType, e.BaseSalary, e.Currency, null, e.WorkModality, e.EmployerProvidesTransport);
         }
         else
         {

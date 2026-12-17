@@ -14,6 +14,8 @@
     <dt class="col-sm-3">End date</dt><dd class="col-sm-9">@Fmt.Date(e.EndDate)</dd>
     <dt class="col-sm-3">Pay type</dt><dd class="col-sm-9">@e.PayType</dd>
     <dt class="col-sm-3">Base salary</dt><dd class="col-sm-9">@Fmt.Money(e.BaseSalary) @e.Currency</dd>
+    <dt class="col-sm-3">Work modality</dt><dd class="col-sm-9">@e.WorkModality</dd>
+    <dt class="col-sm-3">Allowance eligibility</dt><dd class="col-sm-9">@(Model.AllowanceEligibility is { Eligible: true } a ? $"{a.AllowanceType}: {Fmt.Money(a.Amount)} {e.Currency}" : Model.AllowanceEligibility?.Reason ?? "—")</dd>
 </dl>
 
 <div class="mb-3 d-flex gap-2 flex-wrap">
@@ -36,9 +38,17 @@
     <div class="card form-inline-card">
         <div class="card-header">Assign pay schedule</div>
         <div class="card-body">
+            @if (Model.CurrentPaySchedule is { } current)
+            {
+                var currentSchedule = Model.Schedules.FirstOrDefault(s => s.Value == current.PayScheduleId.ToString());
+                <p class="text-muted mb-3">
+                    Current schedule: <strong>@(currentSchedule?.Text ?? current.PayScheduleId.ToString())</strong>,
+                    effective from <strong>@Fmt.Date(current.EffectiveFrom)</strong>.
+                </p>
+            }
             <form method="post" asp-page-handler="Assign" asp-route-id="@e.Id" class="row g-2 align-items-end">
-                <div class="col-md-5"><label class="form-label" for="PayScheduleId">Pay schedule</label><select id="PayScheduleId" name="PayScheduleId" asp-items="Model.Schedules" class="form-select"></select></div>
-                <div class="col-md-3"><label class="form-label" for="EffectiveFrom">Effective from</label><input id="EffectiveFrom" name="EffectiveFrom" type="date" value="@Fmt.Date(Model.EffectiveFrom)" class="form-control" /></div>
+                <div class="col-md-5"><label asp-for="PayScheduleId" class="form-label">Pay schedule</label><select asp-for="PayScheduleId" asp-items="Model.Schedules" class="form-select"></select></div>
+                <div class="col-md-3"><label asp-for="EffectiveFrom" class="form-label">Effective from</label><input asp-for="EffectiveFrom" type="date" class="form-control" /></div>
                 <div class="col-auto"><button class="btn btn-primary" type="submit">Assign</button></div>
             </form>
         </div>

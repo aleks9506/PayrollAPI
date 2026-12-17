@@ -35,7 +35,8 @@ Payroll runs support explicit, per-company and per-country statutory payroll opt
 
 - Colombia and Ecuador calculators are resolved by ISO country code through registered implementations; no country switch is used.
 - Contribution bases are country-specific and effective-dated. Pay items are classified separately for Colombia health, Colombia pension, and Ecuador IESS. Gross earnings are never an implicit fallback.
-- Enabling statutory payroll requires effective country rules, required `CountryStatutory` deduction pay items, and complete contribution-base classifications. Missing configuration blocks calculation.
+- Colombia statutory payroll itemizes employee health (4%) and pension (4%) deductions separately from employer health (8.5%) and pension (12%) contributions. Employer lines increase total employer cost and never reduce employee net pay.
+- Enabling statutory payroll requires effective country rules, required `CountryStatutory` deduction and employer-contribution pay items, and complete contribution-base classifications. Missing configuration blocks calculation.
 - Statutory rules, classifications, warnings, and calculator results are retained in the payroll-run snapshot. Legal rates and classifications require qualified payroll-specialist confirmation.
 
 The API exposes configuration and readiness operations under `/api/v1/companies/{companyId}/statutory-payroll`, including `readiness`, `enable`, `disable`, and contribution-base classification management.
@@ -46,6 +47,16 @@ The API exposes configuration and readiness operations under `/api/v1/companies/
 - **Holiday premium** (`POST /adjustments/holiday-premiums`, Razor page *Payroll → Holiday premium*): item `CO.HOLYDAYS`, amount `BaseSalary / 30 × 0.90` (decimal, COP rounding) read from the `HolidayPremium` configuration section (`Divisor`, `Rate`; in `Payroll.ApiService\appsettings.json`, no code defaults). Each premium stores the values used, so changing them never alters existing adjustments. The formula is a **user-provided business rule that needs payroll-specialist validation**, not verified law.
 - **Holiday calendar** (`/public-holidays`): no holiday list ships with the app. Payroll/Administrator users configure each date with an official source reference; the API accepts a premium only for an active configured holiday inside the period.
 - Both flows require Payroll or Administrator, an open period, and no submitted/approved/closed run; every change is audited.
+
+### Benefits and ARL
+
+Benefits are company-scoped, effective-dated configuration. A benefit item points to an existing employer-contribution or statutory-benefit payroll item, and each configuration chooses either a percentage of base salary/gross earnings or a fixed amount. Employee associations are required before the benefit is included in a payroll run; employer benefit lines are separate from employee deductions and net pay.
+
+ARL risk classes are maintained as a company catalog with a configurable rate, source reference, benefit item, and effective-dated employee association. The calculation uses `eligible earning lines × configured ARL rate / 100`, rounded to two decimals, and records the risk-class source and effective window in the payroll line details and run snapshot.
+
+The administrator-only `POST /api/v1/companies/{companyId}/benefits/initialize-defaults` operation is repeatable and creates missing Colombian defaults without changing existing records: ARL I `0.522%`, II `1.044%`, III `2.436%`, IV `4.350%`, V `6.960%`; Caja de Compensación Familiar `4%`; and severance interest `1%`. ARL classes are cataloged but are not assigned automatically because employee risk classification is company-specific. The operation associates the CCF and severance-interest defaults with currently active employees; rerun it after adding employees. The ARL rates are documented from the supplied VUE/UGPP employer guidance source: https://www.vue.gov.co/tramites-y-consultas/orientacion-empleadores-liquidacion-aportes-al-sps. The Decreto 1072 reference is recorded for the supplied severance-interest default and requires payroll-specialist confirmation: https://www.serviciodeempleo.gov.co/normatividad/decreto-unico-del-sector-trabajo/.
+
+Benefits management is available at `/api/v1/companies/{companyId}/benefits` and in the top-level **Benefits** navigation menu. The schema migration `20261215181506_AddBenefitsAndArl` creates the catalog, effective-dated configuration, employee associations, ARL catalog, and ARL employee association tables. Apply it through the normal reviewed EF migration deployment process; application startup does not apply production migrations.
 
 ## Planned architecture
 

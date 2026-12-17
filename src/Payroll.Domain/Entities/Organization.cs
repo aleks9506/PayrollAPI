@@ -42,6 +42,8 @@ public sealed class Employee : CompanyEntity
     public DateOnly? EndDate { get; set; }
     public EmploymentStatus EmploymentStatus { get; private set; } = EmploymentStatus.Active;
     public PayType PayType { get; set; }
+    public WorkModality WorkModality { get; set; } = WorkModality.OnSite;
+    public bool EmployerProvidesTransport { get; set; }
     public decimal BaseSalary { get; set; }
     public string Currency { get; set; } = "COP";
     /// <summary>Opaque reference to a secured payment provider; never raw bank details.</summary>

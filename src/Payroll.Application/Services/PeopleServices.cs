@@ -277,6 +277,7 @@ public interface IEmployeeService
     Task<EmployeeDto> CreateAsync(Guid companyId, EmployeeRequest request, CancellationToken ct);
     Task<EmployeeDto> UpdateAsync(Guid companyId, Guid id, EmployeeRequest request, CancellationToken ct);
     Task DeactivateAsync(Guid companyId, Guid id, CancellationToken ct);
+    Task<EmployeePayScheduleDto?> GetCurrentPayScheduleAsync(Guid companyId, Guid id, CancellationToken ct);
     Task<EmployeePayScheduleDto> AssignPayScheduleAsync(Guid companyId, Guid id, AssignPayScheduleRequest request, CancellationToken ct);
 }
 
@@ -302,6 +303,19 @@ public sealed class EmployeeService(
         }
 
         return employee.ToDto();
+    }
+
+    public async Task<EmployeePayScheduleDto?> GetCurrentPayScheduleAsync(Guid companyId, Guid id, CancellationToken ct)
+    {
+        var membership = await access.RequireAsync(companyId, CompanyRoles.Everyone, ct);
+        var employee = await employees.GetByIdAsync(companyId, id, ct) ?? throw new NotFoundException("Employee", id);
+
+        if (membership.Role == CompanyRole.Employee && employee.UserId != membership.UserId)
+        {
+            throw new ForbiddenException();
+        }
+
+        return (await employees.GetCurrentAssignmentAsync(companyId, id, ct))?.ToDto();
     }
 
     public async Task<PagedResult<EmployeeDto>> ListAsync(Guid companyId, EmployeeFilter filter, PageRequest page, CancellationToken ct)
@@ -409,6 +423,8 @@ public sealed class EmployeeService(
         employee.BaseSalary = request.BaseSalary;
         employee.Currency = request.Currency.ToUpperInvariant();
         employee.PaymentDetailsReference = request.PaymentDetailsReference;
+        employee.WorkModality = request.WorkModality;
+        employee.EmployerProvidesTransport = request.EmployerProvidesTransport;
     }
 
     private async Task ValidateAsync(Guid companyId, EmployeeRequest request, Guid? employeeId, Guid? existingDepartmentId = null, CancellationToken ct = default)

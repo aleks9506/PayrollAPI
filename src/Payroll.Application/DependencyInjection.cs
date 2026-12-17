@@ -15,6 +15,7 @@ public static class DependencyInjection
         services.AddSingleton<IPayrollCalculationRule, AdjustmentRule>();
         services.AddSingleton<IPayrollCalculationRule, RulePercentageRule>();
         services.AddSingleton<IPayrollCalculator, PayrollCalculator>();
+        services.AddSingleton<IBenefitAccrualCalculator, BenefitAccrualCalculator>();
 
         Countries.CountryPayrollRegistration.AddCountryPayroll(services);
 
@@ -47,6 +48,8 @@ public static class DependencyInjection
         services.AddScoped<IPayStubService, PayStubService>();
         services.AddScoped<IPayrollReportService, PayrollReportService>();
         services.AddScoped<IAuditQueryService, AuditQueryService>();
+        services.AddScoped<IBenefitsService, BenefitsService>();
+        services.AddScoped<IAllowanceService, AllowanceService>();
         return services;
     }
 }
